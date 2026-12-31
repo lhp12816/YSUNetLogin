@@ -31,7 +31,7 @@
 从 [Releases](https://github.com/lhp12816/YSUNetLogin/releases) 下载：
 
 - `YSUNetLogin.exe`：单文件便携版，双击运行，无需 Python 环境。
-- `YSUNetLogin_v1.2.0.zip`（如提供）：包含 `YSUNetLogin.exe`、`使用说明.txt`、`redist` 与构建源码。
+- `YSUNetLogin_v1.2.0.zip`：完整发布包，包含 `YSUNetLogin.exe`、`使用说明.txt`、`redist` 与构建源码。
 
 ### 运行要求
 

@@ -64,8 +64,12 @@ v1.2.0 将项目从旧版 v1.0 的 customtkinter 界面全面升级为 **WebView
 - 登录、在线设备、流量与加油包依赖燕山大学校园网认证门户与官方自助服务可达。
 
 ## 下载
-- `YSUNetLogin.exe`：单文件便携版（Windows）。
-- `YSUNetLogin_v1.2.0.zip`：完整发布包（exe、使用说明、redist 与构建源码）。
+- `YSUNetLogin.exe`：单文件便携版（Windows，15,802,650 B）
+  - SHA-256：`e736f5107b817b2710eba0c660167bcf83085aadb9c260cd663b1a519ab5832d`
+- `YSUNetLogin_v1.2.0.zip`：完整发布包（exe、使用说明、redist 与构建源码，19,722,184 B）
+  - SHA-256：`5ff5fc5e9e88d394562c8e384fcffb9c655a26cbd860001ff47b5e2c58b31816`
+
+> 校验示例（PowerShell）：`Get-FileHash .\YSUNetLogin.exe -Algorithm SHA256`
 
 ## 已知限制
 - 仅支持 Windows；未做代码签名，首次运行可能触发 SmartScreen 提示。
