@@ -4,35 +4,40 @@ __pycache__/
 *$py.class
 *.so
 .Python
-build/
-develop-eggs/
-dist/
-*.egg-info/
-*.egg
-
-# PyInstaller
-*.spec
 
 # Virtual environments
 .venv/
+.venv_*/
 venv/
 env/
 
-# IDE
+# PyInstaller / build artifacts
+build/
+dist/
+*.spec
+build_pyinstaller/
+
+# IDE / OS
 .vscode/
 .idea/
 *.swp
-
-# OS
 .DS_Store
 Thumbs.db
 
-# Logs
+# Logs / crash logs
 *.log
+YSUNetLogin_crash.log
 
-# Local config (keep sample only)
+# Local sensitive data (never commit)
 gui_config.json
-
-# Temporary files
-temp_clone/
-check_*.py
+credentials.dat
+credentials.dat.*
+daemon_action.json
+heartbeat.json
+status.json
+state.json
+traffic_alert_state.json
+.ysunetlogin/
+qa_*/
+qahome_*/
+shot_*.png
