@@ -160,17 +160,85 @@ def test_poll_status_coalesces_and_never_torn():
     print("[PASS] 状态轮询串行合并、快照原子，空壳在线信息不会出现")
 
 
+def test_force_poll_does_not_reuse_stale_inflight():
+    """登录/下线等操作后的强制刷新不能复用在操作前已开始的旧查询。"""
+    base = Path(tempfile.mkdtemp(prefix="ysu_v127f_"))
+    old = os.environ.get("YSUNET_USER_DIR")
+    os.environ["YSUNET_USER_DIR"] = str(base)
+    app = None
+    try:
+        app = WebApp()
+        app.service_sync_enabled = False
+        started = threading.Event()
+        release = threading.Event()
+        calls = {"n": 0}
+
+        class Client:
+            def __init__(self, *a, **k):
+                pass
+
+            def get_status(self):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    started.set()
+                    release.wait(timeout=3.0)
+                    return {"online": False, "data": {}}  # 操作前的旧结果：未在线
+                return {"online": True, "data": {
+                    "username": "202500000010", "service_name": "校园网",
+                    "ip": "10.0.0.9", "login_time": "2027-01-02 17:00:00", "location": "教学区域有线"}}
+
+        orig = web_app_mod.RuijieClient
+        web_app_mod.RuijieClient = Client
+        try:
+            old_thread = threading.Thread(target=app._poll_status)
+            old_thread.start()
+            assert started.wait(timeout=2)
+            fresh = {}
+
+            def run_fresh():
+                fresh["res"] = app._poll_status(force=True)
+
+            new_thread = threading.Thread(target=run_fresh)
+            new_thread.start()
+            time.sleep(0.15)
+            assert calls["n"] == 1, "旧查询未结束时不应并发发起新查询"
+            release.set()
+            old_thread.join(timeout=3)
+            new_thread.join(timeout=3)
+            assert calls["n"] == 2, f"force=True 应在旧查询结束后重新查询，实际请求 {calls['n']} 次"
+            assert fresh["res"].get("online") is True, fresh
+            assert app.online is True and app.status_data.get("username") == "202500000010", (app.online, app.status_data)
+        finally:
+            web_app_mod.RuijieClient = orig
+    finally:
+        if app is not None:
+            try:
+                app.shutdown()
+            except Exception:
+                pass
+        if old is None:
+            os.environ.pop("YSUNET_USER_DIR", None)
+        else:
+            os.environ["YSUNET_USER_DIR"] = old
+        shutil.rmtree(base, ignore_errors=True)
+    print("[PASS] force 刷新不复用操作前的旧查询结果")
+
+
 def test_frontend_pending_state():
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     assert "正在同步连接信息" in html or "正在同步连接信息" in js
     assert "ensureStatusInfo" in js and "已连接 · 同步中" in js
     assert "'正在检测状态…'" in js and "infoPending" in js
-    print("[PASS] 前端在线但信息未就绪时显示同步中并自动补查，不再摆出“已连接 · —”")
+    for jargon in ("三态探针", "三态探测", "守护自愈", "后台守护", "高频检测", "SSID", "DPAPI", "凭据", "看门狗", "心跳"):
+        assert jargon not in html, f"关于页/设置页仍残留术语：{jargon}"
+    assert "面向燕山大学校园网的登录与自动连接工具" in html
+    print("[PASS] 前端在线但信息未就绪时显示同步中并自动补查；界面文案已去除内部术语")
 
 
 if __name__ == "__main__":
     test_check_login_status_rejects_empty_payload()
     test_poll_status_coalesces_and_never_torn()
+    test_force_poll_does_not_reuse_stale_inflight()
     test_frontend_pending_state()
     print("ALL V1.2.7 STATUS TESTS PASSED")

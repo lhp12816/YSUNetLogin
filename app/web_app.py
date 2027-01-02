@@ -475,17 +475,26 @@ class WebApp:
         """在线状态必须带有实际用户/IP 信息，避免出现“已连接但账号 IP 运营商全为 —”的空壳态。"""
         return bool(data.get("username") or data.get("ip"))
 
-    def _poll_status(self) -> dict:
+    def _poll_status(self, force: bool = False) -> dict:
         """同步查询门户状态并广播；并发调用会合并为一次查询并复用结果。
 
         启动时启动流程、后台监控与前端首次刷新会同时触发状态查询；若不串行化，
         一次失败查询清空 status_data 可能插在另一次成功查询写入 online=True 之后，
         产生“已连接 + 全空字段”的临时错态（直到下一次轮询才恢复）。
+        force=True（登录、下线、手动刷新、自动重连后）会等待在途查询结束后再发起一次新查询，
+        避免复用到操作前已开始的旧结果。
         """
         with self._poll_guard:
             if self._poll_running:
-                self._poll_cv.wait(timeout=8.0)
-                return {"online": self.online, "error": self.status_error}
+                if force:
+                    deadline = time.time() + 8.0
+                    while self._poll_running and time.time() < deadline:
+                        self._poll_cv.wait(timeout=max(0.05, deadline - time.time()))
+                    if self._poll_running:
+                        return {"online": self.online, "error": self.status_error}
+                else:
+                    self._poll_cv.wait(timeout=8.0)
+                    return {"online": self.online, "error": self.status_error}
             self._poll_running = True
         try:
             try:
@@ -625,8 +634,8 @@ class WebApp:
             else:
                 self._log(result.get("message") or "自动登录失败", "error")
                 self._notify(result.get("message") or "自动登录失败", "error")
-            # 同步最新门户状态
-            self._poll_status()
+            # 同步最新门户状态（必须用操作后的新结果，不能复用在途的旧查询）
+            self._poll_status(force=True)
         except Exception as exc:
             self._log("自动任务异常，已跳过本次检测：" + self._friendly(str(exc)), "error")
         finally:
@@ -1078,7 +1087,7 @@ class Api:
         app._maybe_refresh_traffic_bg(force=True)
         saved_accounts = app.store.list_accounts()
         app._log(f"登录成功 · {username}（{service}）" + ("，已保存到账号列表" if save_password else ""), "success")
-        app._poll_status()
+        app._poll_status(force=True)
         # 解除之前的凭据退避后，从当前时刻重新按正常节奏排期（不额外触发一次立即检测）
         app._wake_monitor_for_credentials(immediate=False)
         return {"ok": True, "message": "登录成功，已接入校园网", "state": app._state_payload(),
@@ -1100,7 +1109,7 @@ class Api:
             app.status_data = {}
             app.status_error = ""
             app._log("已退出校园网登录", "success")
-            app._poll_status()
+            app._poll_status(force=True)
             return {"ok": True, "message": "已退出校园网登录", "state": app._state_payload()}
         friendly = app._friendly(msg)
         app._log(f"下线失败：{friendly}", "error")
@@ -1111,7 +1120,7 @@ class Api:
         app = self._app
         if not quiet:
             app._log("正在刷新网络状态…", "info")
-        res = app._poll_status()
+        res = app._poll_status(force=not quiet)
         if quiet:
             return {"ok": not res.get("error"), "state": app._state_payload()}
         if res.get("online"):

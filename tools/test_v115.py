@@ -175,7 +175,7 @@ def test_gui_monitor_auth_backoff():
                             "drop_points": "00:00, 23:59", "drop_window_minutes": 120,
                             "drop_fast_seconds": 15})
             app._daemon_active = lambda: False
-            app._poll_status = lambda: {"online": False}
+            app._poll_status = lambda *a, **k: {"online": False}
             orig = web_app_mod.check_and_recover
             web_app_mod.check_and_recover = lambda **kw: {
                 "action": "login", "online_before": False, "online_after": False,

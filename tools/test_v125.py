@@ -164,7 +164,7 @@ def test_gui_captcha_backoff_and_credential_rearm():
                             "drop_points": "00:00, 23:59", "drop_window_minutes": 120,
                             "drop_fast_seconds": 15})
             app._daemon_active = lambda: False
-            app._poll_status = lambda: {"online": False}
+            app._poll_status = lambda *a, **k: {"online": False}
             orig = web_app_mod.check_and_recover
             web_app_mod.check_and_recover = lambda **kw: {
                 "action": "login", "online_before": False, "online_after": False,
@@ -203,7 +203,7 @@ def test_gui_monitor_wake_clear_and_daemon_failover():
                             "drop_window_minutes": 0})
             state = {"daemon": True}
             app._daemon_active = lambda: state["daemon"]
-            app._poll_status = lambda: {"online": True}
+            app._poll_status = lambda *a, **k: {"online": True}
             app._start_auto_check = lambda reason: True
             app._last_poll = time.time()
             app._next_check = 0.0
