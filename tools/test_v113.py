@@ -121,7 +121,7 @@ def test_api_accounts_and_schedule_and_tray():
         app._daemon_active = lambda: False
         api = Api(app)
         boot = api.bootstrap()
-        assert boot["version"] == "1.2.0" and "saved_accounts" in boot
+        assert boot["version"] == "1.2.1" and "saved_accounts" in boot
 
         with mock.patch.object(web_app_mod, "RuijieClient", FakeClient):
             # 1) 新账号登录 + 记住密码 → 自动保存到多账号列表

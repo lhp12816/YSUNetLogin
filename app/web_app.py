@@ -72,7 +72,7 @@ def _launch_elevated(flag: str, job_id: str = "", user_dir: str = "") -> bool:
     except Exception:
         return False
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 TRAFFIC_REFRESH_SECONDS = 300  # 校园网剩余流量刷新间隔（秒）
 WINDOW_TITLE = "YSUNetLogin"
 LOGIN_TYPE_MAP = {"1": "Web 认证", "2": "客户端", "3": "微信", "4": "短信"}
@@ -145,9 +145,6 @@ class WebApp:
             self._traffic_alert_state = {}
 
     # ------------------------------------------------------------------ 基础
-    def _proxies(self) -> dict:
-        return storage.build_proxies(str(self.cfg.get("proxy") or ""))
-
     def _creds(self) -> dict:
         try:
             raw = self.store.creds.load()
@@ -357,7 +354,7 @@ class WebApp:
             cfg_run = dict(self.cfg)
             cfg_run["service"] = self._traffic_service(svc)
             try:
-                snap = traffic.fetch_snapshot(cfg_run, user, pwd, self._proxies() or None, now=now)
+                snap = traffic.fetch_snapshot(cfg_run, user, pwd, now=now)
                 cur_user = self._traffic_creds()[0]
                 if cur_user and cur_user != user:
                     # 请求期间已切换账号：丢弃旧账号结果并标记补查，避免把上一个账号的数据写回页面
@@ -471,7 +468,7 @@ class WebApp:
     def _poll_status(self) -> dict:
         """同步查询门户状态并广播；不依赖本程序是否保存过账号密码。"""
         try:
-            status = RuijieClient(proxies=self._proxies()).get_status()
+            status = RuijieClient().get_status()
         except Exception as exc:
             err = self._friendly(str(exc))
             self.status_error = err
@@ -551,7 +548,6 @@ class WebApp:
             result = check_and_recover(
                 cfg=self.cfg,
                 creds=self._creds(),
-                proxies=self._proxies(),
                 reason=reason,
                 log=lambda kind, msg: self._log(msg, kind),
                 wifi_connect=(lambda: storage.auto_wifi_connect(str(self.cfg.get("wifi_preferred_ssid") or ""), str(self.cfg.get("wifi_last_ssid") or ""))) if self.cfg.get("auto_wifi") else None,
@@ -808,7 +804,7 @@ class WebApp:
         def worker() -> None:
             ok = False
             try:
-                data = RuijieClient(proxies=self._proxies()).get_account_info()
+                data = RuijieClient().get_account_info()
                 if isinstance(data, dict):
                     ok = True
                     self._cache_account_name(username, str(data.get("name") or ""))
@@ -1016,7 +1012,7 @@ class Api:
         app._reset_traffic_for_account(username)
         app._log(f"正在登录「{service}」· 账号 {mask_account(username)}", "info")
         try:
-            client = RuijieClient(proxies=app._proxies())
+            client = RuijieClient()
             raw = client.login(username, password, service, captcha=captcha)
             ok = bool(raw.get("success")) if isinstance(raw, dict) else bool(raw)
             if not ok:
@@ -1054,7 +1050,7 @@ class Api:
         app._log("正在退出登录…", "info")
         ok, msg = False, ""
         try:
-            res = RuijieClient(proxies=app._proxies()).logout()
+            res = RuijieClient().logout()
             ok = bool(res.get("success")) if isinstance(res, dict) else bool(res)
             msg = str(res.get("message") or "") if isinstance(res, dict) else ""
         except Exception as exc:
@@ -1140,7 +1136,7 @@ class Api:
         app = self._app
         app._log("正在获取在线设备信息…", "info")
         try:
-            client = RuijieClient(proxies=app._proxies())
+            client = RuijieClient()
             ok, info = client.check_login_status()
             raw = info if ok and isinstance(info, dict) else None
         except Exception as exc:
@@ -1176,7 +1172,7 @@ class Api:
         app = self._app
         app._log("正在查询在线设备列表…", "info")
         try:
-            res = RuijieClient(proxies=app._proxies()).get_online_devices()
+            res = RuijieClient().get_online_devices()
         except Exception as exc:
             msg = app._friendly(str(exc))
             app._log(f"在线设备列表获取失败：{msg}", "error")
@@ -1194,7 +1190,7 @@ class Api:
         app = self._app
         app._log("正在下线其他设备…" if others_only else "正在下线指定设备…", "info")
         try:
-            res = RuijieClient(proxies=app._proxies()).kick_online_devices(uuids)
+            res = RuijieClient().kick_online_devices(uuids)
         except Exception as exc:
             msg = app._friendly(str(exc))
             app._log(f"下线失败：{msg}", "error")
@@ -1222,7 +1218,7 @@ class Api:
         info, err, timeout = None, "", False
         executor = ThreadPoolExecutor(max_workers=1)
         try:
-            fut = executor.submit(lambda: RuijieClient(proxies=app._proxies()).get_account_info())
+            fut = executor.submit(lambda: RuijieClient().get_account_info())
             info = fut.result(timeout=15)
         except FuturesTimeout:
             timeout = True
@@ -1303,16 +1299,6 @@ class Api:
         app.cfg["accent"] = accent_id
         app._save_cfg()
         return {"ok": True, "accent": accent_id}
-
-    def apply_proxy(self, proxy: str) -> dict:
-        app = self._app
-        proxy = str(proxy or "").strip()
-        if proxy and "://" not in proxy:
-            proxy = "http://" + proxy
-        app.cfg["proxy"] = proxy
-        ok = app._save_cfg()
-        app._log("代理设置已保存" + (f"：{app.cfg['proxy']}" if app.cfg["proxy"] else "（不使用代理）"))
-        return {"ok": ok, "proxy": app.cfg["proxy"]}
 
     def set_auto_wifi(self, enabled: bool) -> dict:
         app = self._app
@@ -1681,7 +1667,7 @@ class Api:
             app._pkg_busy = True
         try:
             user, pwd, _svc = app._traffic_creds()
-            ok, msg, detail = traffic.use_package(dict(app.cfg), user, pwd, app._proxies() or None, str(uuid or ""))
+            ok, msg, detail = traffic.use_package(dict(app.cfg), user, pwd, str(uuid or ""))
             app._log(f"流量加油包：{msg}", "success" if ok else "warning")
             # 成功或结果不确定（已调用官方写接口）都强制刷新总览，便于确认是否到账
             if ok or (isinstance(detail, dict) and detail.get("submitted")):

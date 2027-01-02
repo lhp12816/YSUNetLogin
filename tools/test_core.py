@@ -25,7 +25,7 @@ def test_credentials_and_migration():
             "auto_reconnect_enabled": True, "auto_reconnect_interval": 7,
             "auto_reconnect_password": "ReconnectPwd#9", "auto_reconnect_username": "rc_user",
             "auto_reconnect_use_saved_account": False, "auto_reconnect_service": "中国电信",
-            "proxy": "", "auto_wifi": False, "startup_enabled": False,
+            "auto_wifi": False, "startup_enabled": False,
         }
         (tmp / "gui_config.json").write_text(json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
         store = storage.ConfigStore(tmp)
@@ -95,7 +95,7 @@ def run_scenario(scenario, cfg, creds, reason="monitor", wifi=None):
         return FakeClient(scenario, calls)
 
     logs = []
-    res = check_and_recover(cfg=cfg, creds=creds, proxies={}, reason=reason,
+    res = check_and_recover(cfg=cfg, creds=creds, reason=reason,
                             client_factory=factory, wifi_connect=wifi,
                             log=lambda k, m: logs.append((k, m)))
     return res, calls, logs

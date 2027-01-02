@@ -27,30 +27,28 @@ class _DefaultTimeoutAdapter(HTTPAdapter):
 class RuijieClient:
     """燕山大学锐捷V2网络认证客户端"""
 
-    def __init__(self, proxies=None, verbose=False, timeout=DEFAULT_TIMEOUT):
+    def __init__(self, verbose=False, timeout=DEFAULT_TIMEOUT):
         """
         初始化锐捷客户端
 
         Args:
-            proxies: 代理设置字典,格式如 {"http": "...", "https": "..."}
             verbose: 是否输出详细日志
             timeout: 默认 (连接, 读取) 超时；所有未显式指定 timeout 的请求都会使用它
         """
         self.client = requests.Session()
+        # 门户认证与下线必须直连校园网：忽略系统/环境代理（Clash 等代理开启时也能认证），
+        # 否则请求会经代理转发，来源 IP 或可达性变化会导致认证门户无法访问或登录失败。
+        self.client.trust_env = False
         self.timeout = timeout
         adapter = _DefaultTimeoutAdapter(timeout=timeout, max_retries=0)
         self.client.mount("http://", adapter)
         self.client.mount("https://", adapter)
-        self.proxies = proxies or {}
         self.verbose = verbose
 
         # 设置User-Agent
         self.client.headers.update({
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.3"
         })
-
-        if self.proxies:
-            self.client.proxies.update(self.proxies)
 
     def _log(self, message):
         """输出日志信息"""
@@ -108,7 +106,7 @@ class RuijieClient:
         timestamp = int(time.time() * 1000)
         url = f"https://auth1.ysu.edu.cn/eportal/adaptor/getOnlineUserInfo?sessionId={session_id}&{timestamp}&version=this%20is%20a%20git-commit"
 
-        response = self.client.get(url, proxies=self.proxies)
+        response = self.client.get(url)
         return self._unwrap_response(response, json_response=True)
 
     def redirect_to_portal(self, redirect_url='https://auth1.ysu.edu.cn/eportal/redirect.jsp?mode=history'):
@@ -121,12 +119,12 @@ class RuijieClient:
         Returns:
             包含sessionId等参数的字典
         """
-        resp = self.client.get(redirect_url, allow_redirects=True, proxies=self.proxies)
+        resp = self.client.get(redirect_url, allow_redirects=True)
 
         # 处理JavaScript重定向
         if "location.href=" in resp.text:
             redirect_url_2 = resp.text.split("'")[1].split("'")[0]
-            resp = self.client.get(redirect_url_2, allow_redirects=True, proxies=self.proxies)
+            resp = self.client.get(redirect_url_2, allow_redirects=True)
 
         if "portal-main" not in resp.request.url:
             raise Exception(f"Portal redirection failed. Expected URL to contain 'portal-main', but got: {resp.request.url}")
@@ -157,8 +155,7 @@ class RuijieClient:
             json={
                 "sessionId": session_info['sessionId'],
                 "flowKey": flowKey
-            },
-            proxies=self.proxies
+            }
         )
 
         node_resp = response.json()
@@ -198,7 +195,7 @@ class RuijieClient:
 
         # Step 1: GET cas-sso/login page to extract croypto and execution
         self._log(f"Fetching cas-sso login page...")
-        resp = self.client.get(cas_sso_url, proxies=self.proxies)
+        resp = self.client.get(cas_sso_url)
         resp.raise_for_status()
 
         soup = BeautifulSoup(resp.text, 'html.parser')
@@ -234,8 +231,7 @@ class RuijieClient:
         self._log(f"Submitting cas-sso login form...")
         resp = self.client.post(
             post_url, data=form_data,
-            allow_redirects=True,
-            proxies=self.proxies
+            allow_redirects=True
         )
 
         self._log(f"Login response URL: {resp.url}")
@@ -265,7 +261,7 @@ class RuijieClient:
         """
         # 访问portal入口,不自动跟随重定向
         portal_url = "https://auth1.ysu.edu.cn/eportal/redirect.jsp?mode=history"
-        resp = self.client.get(portal_url, allow_redirects=False, proxies=self.proxies)
+        resp = self.client.get(portal_url, allow_redirects=False)
 
         # 检查是否有重定向
         redirect_count = 0
@@ -280,7 +276,7 @@ class RuijieClient:
 
             # 继续跟随重定向
             if location:
-                resp = self.client.get(location, allow_redirects=False, proxies=self.proxies)
+                resp = self.client.get(location, allow_redirects=False)
                 redirect_count += 1
             else:
                 break
@@ -308,11 +304,11 @@ class RuijieClient:
 
         # 首先POST到sam-sso/login
         sam_url = f"https://auth1.ysu.edu.cn/sam-sso/login?flowSessionId={session_id}&customPageId={custom_page_id}&preview=false&appType=normal&language=zh-CN&nasIp={nas_ip}&userIp={user_ip}&ssid={ssid}&userMac={user_mac}"
-        resp = self.client.post(sam_url, json=session_info, proxies=self.proxies, allow_redirects=True)
+        resp = self.client.post(sam_url, json=session_info, allow_redirects=True)
 
         # 获取CAS重定向URL(不自动跟随重定向)
         cas_redirect_url = "https://auth1.ysu.edu.cn/sam-sso/clientredirect?client_name=sidadapter&service=https://auth1.ysu.edu.cn/portal/entry/pc/authenticate;flowParams=undefined;from="
-        resp = self.client.get(cas_redirect_url, allow_redirects=False, proxies=self.proxies)
+        resp = self.client.get(cas_redirect_url, allow_redirects=False)
 
         # 检查是否有重定向
         if resp.status_code in [301, 302, 303, 307, 308]:
@@ -363,7 +359,7 @@ class RuijieClient:
         service_url = "https://auth1.ysu.edu.cn/eportal/network/serviceSelection"
         response = self.client.post(service_url, json={
             "sessionId": session_info['sessionId']
-        }, proxies=self.proxies)
+        })
 
         self._get_current_node(session_info)
         return self._unwrap_response(response, json_response=True)
@@ -383,7 +379,7 @@ class RuijieClient:
         response = self.client.post(service_url, json={
             "sessionId": session_info['sessionId'],
             "service": service
-        }, proxies=self.proxies)
+        })
 
         self._get_current_node(session_info)
         return response.json()
@@ -401,7 +397,7 @@ class RuijieClient:
         online_url = "https://auth1.ysu.edu.cn/eportal/network/userOnline"
         response = self.client.post(online_url, json={
             "sessionId": session_info['sessionId']
-        }, proxies=self.proxies)
+        })
 
         return self._unwrap_response(response, json_response=True)
 
@@ -418,7 +414,7 @@ class RuijieClient:
         account_url = "https://auth1.ysu.edu.cn/eportal/operator/getAccountInfo"
         response = self.client.post(account_url, json={
             "sessionId": session_info['sessionId']
-        }, proxies=self.proxies)
+        })
 
         return self._unwrap_response(response, json_response=True)
 
@@ -505,7 +501,7 @@ class RuijieClient:
         account_url = "https://auth1.ysu.edu.cn/eportal/operator/getAccountInfo"
         response = self.client.post(account_url, json={
             "sessionId": session_info['sessionId']
-        }, proxies=self.proxies, timeout=10)
+        }, timeout=10)
         
         return self._unwrap_response(response, json_response=True)
 
@@ -514,7 +510,7 @@ class RuijieClient:
         offline_url = "https://auth1.ysu.edu.cn/eportal/network/offline"
         response = self.client.post(offline_url, json={
             "sessionId": session_info['sessionId']
-        }, proxies=self.proxies)
+        })
 
         return self._unwrap_response(response, json_response=True)
 

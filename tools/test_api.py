@@ -48,7 +48,7 @@ def main():
     api = Api(app)
 
     boot = api.bootstrap()
-    assert boot["version"] == "1.2.0", boot["version"]
+    assert boot["version"] == "1.2.1", boot["version"]
     assert boot["config"]["accent"] in ("ysu", "indigo", "teal", "violet", "amber", "rose")
     assert "password" not in boot["config"], "bootstrap 不应返回密码字段"
     assert app.online is None
@@ -106,14 +106,13 @@ def main():
     assert "monitor" in ev_types and "log" in ev_types and "state" in ev_types, set(ev_types)
     print("[PASS] 关闭自动重连 + 事件推送（state/log/monitor）")
 
-    # 外观 / 主题色 / 代理等设置项
+    # 外观 / 主题色等设置项
     assert api.set_appearance("light")["ok"] and app.cfg["appearance"] == "light"
     assert api.set_appearance("dark")["ok"]
     assert api.set_accent("teal")["ok"] and app.cfg["accent"] == "teal"
-    assert api.apply_proxy("127.0.0.1:7890")["ok"] and app.cfg["proxy"] == "http://127.0.0.1:7890"
     saved = json.loads((tmp / "gui_config.json").read_text(encoding="utf-8"))
     assert saved["accent"] == "teal" and "password" not in saved
-    print("[PASS] 外观 / 主题色 / 代理设置落盘正确")
+    print("[PASS] 外观 / 主题色设置落盘正确")
 
     app.shutdown()
     print("ALL API TESTS PASSED")

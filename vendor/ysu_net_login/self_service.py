@@ -35,11 +35,10 @@ def _aes_ecb(key_b64: str, plaintext: str) -> str:
 
 
 class SelfServiceClient:
-    def __init__(self, username: str, password: str, proxies: dict | None = None,
+    def __init__(self, username: str, password: str,
                  timeout=DEFAULT_TIMEOUT):
         self.username = str(username or "").strip()
         self._password = str(password or "")
-        self.proxies = proxies or {}
         self.timeout = timeout
         self.session: requests.Session | None = None
 
@@ -49,9 +48,9 @@ class SelfServiceClient:
         if not self.username or not self._password:
             raise SelfServiceError("未配置可用的学号或密码，无法查询官方流量数据")
         session = requests.Session()
+        # 官方自助服务位于校园网门户域名下，必须直连，忽略系统/环境代理，避免代理开启时流量查询失败
+        session.trust_env = False
         session.headers.update({"User-Agent": UA})
-        if self.proxies:
-            session.proxies.update(self.proxies)
         try:
             resp = session.get(SELF_URL, timeout=self.timeout, allow_redirects=True)
             soup = BeautifulSoup(resp.text, "html.parser")
@@ -200,19 +199,19 @@ _CLIENTS: dict[tuple, SelfServiceClient] = {}
 _LOCK = threading.RLock()
 
 
-def _cache_key(username: str, password: str, proxies: dict | None) -> tuple:
+def _cache_key(username: str, password: str) -> tuple:
     digest = hashlib.sha256(str(password or "").encode("utf-8")).hexdigest()[:16]
-    return (str(username or "").strip(), digest, tuple(sorted((proxies or {}).items())))
+    return (str(username or "").strip(), digest)
 
 
-def get_client(username: str, password: str, proxies: dict | None = None,
+def get_client(username: str, password: str,
                force_login: bool = False) -> SelfServiceClient:
-    key = _cache_key(username, password, proxies)
+    key = _cache_key(username, password)
     with _LOCK:
         client = _CLIENTS.get(key)
         if client is not None and not force_login:
             return client
-        client = SelfServiceClient(username, password, proxies=proxies)
+        client = SelfServiceClient(username, password)
         client.login()
         # 仅保留最近少量账号的会话，避免长期运行后内存占用增长
         _CLIENTS.pop(key, None)

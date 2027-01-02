@@ -1,4 +1,4 @@
-"""无人值守守护进程（v1.2.0）：开机自启、三态探测、物理有线优先 / SSID 无关恢复、退避重试、看门狗。
+"""无人值守守护进程（v1.2.1）：开机自启、三态探测、物理有线优先 / SSID 无关恢复、退避重试、看门狗。
 
 - SYSTEM 计划任务常驻运行，周期内探测与恢复网络（支持有线优先、任意已保存 WiFi、失败分级退避、验证码暂停）；
 - 计划任务失败自动重启 + 看门狗（心跳过期重启）；支持按掉线时间点列表前后窗口切换高频检测；
@@ -27,7 +27,7 @@ from .automation import (AUTH_BACKOFF, CAPTCHA_HOLD, CAPTCHA_PAUSE, CAPTCHA_PAUS
 
 DAEMON_TASK = "YSUNetLogin-Daemon"
 WATCHDOG_TASK = "YSUNetLogin-Watchdog"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 BACKOFF = [5, 30, 120, 600]
 NO_CRED_DELAY = 600               # 无可用凭据：10 分钟后再试，保存凭据后可手动触发
 CYCLE_BUDGET = 90
@@ -375,7 +375,6 @@ def _run_cycle(store: storage.ConfigStore, attempt: int, failed_ssids: list | No
     login_cfg = dict(cfg)
     login_cfg["username"] = account_user
     login_cfg["service"] = account_svc
-    proxies = storage.build_proxies(str(cfg.get("proxy") or ""))
     probe = network.probe_state()
     link = probe.get("link") or {}
     probe_state = probe.get("state") or "unknown"
@@ -434,7 +433,7 @@ def _run_cycle(store: storage.ConfigStore, attempt: int, failed_ssids: list | No
         if not online and link.get("link_ok"):
             _touch_heartbeat()
             result = check_and_recover(
-                cfg=login_cfg, creds=creds, proxies=proxies, reason="monitor",
+                cfg=login_cfg, creds=creds, reason="monitor",
                 log=emit, wifi_connect=None,
             )
             action = "login" if result.get("action") == "login" else (result.get("action") or action)

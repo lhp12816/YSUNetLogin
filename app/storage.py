@@ -34,7 +34,6 @@ DEFAULT_CONFIG = {
     "auto_wifi": False,
     "wifi_preferred_ssid": "",
     "wifi_last_ssid": "",
-    "proxy": "",
     "auto_reconnect_enabled": False,
     "auto_reconnect_interval": 5,
     "auto_reconnect_use_saved_account": True,
@@ -603,15 +602,6 @@ def set_startup_enabled(enable: bool) -> tuple[bool, str]:
 # ---------------------------------------------------------------------------
 # 网络辅助
 # ---------------------------------------------------------------------------
-def build_proxies(proxy: str) -> dict:
-    proxy = (proxy or "").strip()
-    if not proxy:
-        return {}
-    if "://" not in proxy:
-        proxy = "http://" + proxy
-    return {"http": proxy, "https": proxy}
-
-
 def check_internet(timeout: float = 4.0) -> dict:
     """探测外网连通性（禁用代理），返回 ok / latency_ms / detail。"""
     targets = ["https://www.baidu.com/", "https://connectivitycheck.gstatic.com/generate_204"]

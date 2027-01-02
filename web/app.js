@@ -1,4 +1,4 @@
-/* YSUNetLogin v1.2.0 — 前端交互逻辑（WebView2 + pywebview 桥接） */
+/* YSUNetLogin v1.2.1 — 前端交互逻辑（WebView2 + pywebview 桥接） */
 (function () {
   'use strict';
 
@@ -45,7 +45,7 @@
 
   // ------------------------------------------------------------------ 状态
   const S = {
-    version: '1.2.0', cfg: {}, accents: [], hasPassword: false, hasReconnectPassword: false,
+    version: '1.2.1', cfg: {}, accents: [], hasPassword: false, hasReconnectPassword: false,
     savedAccounts: [],
     online: null, sdata: {}, serr: '', wifi: '', internet: null, internetChecking: false,
     monitor: { enabled: false, interval: 5, next_check_at: 0, running: false, auto_login: false },
@@ -769,7 +769,6 @@
     const c = S.cfg || {};
     document.querySelectorAll('#appearanceSeg .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.value === (c.appearance || 'dark')));
     renderAccents();
-    $('proxyInput').value = c.proxy || '';
     $('autoWifi').checked = !!c.auto_wifi;
     $('reconnectEnabled').checked = !!c.auto_reconnect_enabled;
     $('reconnectInterval').value = c.auto_reconnect_interval || 5;
@@ -1437,11 +1436,6 @@
       await call('set_appearance', val);
     }));
     // 网络
-    $('proxyApply').addEventListener('click', async () => {
-      const res = await call('apply_proxy', $('proxyInput').value.trim());
-      if (res && res.ok) { S.cfg.proxy = res.proxy; toast(res.proxy ? '代理设置已保存' : '已切换为不使用代理', 'success'); }
-      else toast('代理设置保存失败', 'error');
-    });
     $('autoWifi').addEventListener('change', async (e) => {
       const res = await call('set_auto_wifi', e.target.checked);
       if (res && res.ok) { S.cfg.auto_wifi = !!res.auto_wifi; toast('掉线自动恢复 WiFi 已' + (res.auto_wifi ? '启用' : '关闭'), 'success'); }

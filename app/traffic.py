@@ -259,13 +259,13 @@ def _check_deadline(deadline: float) -> None:
         raise SelfServiceError("查询官方流量数据超时（超过 30 秒），请稍后重试")
 
 
-def fetch_snapshot(cfg: dict, username: str, password: str, proxies: dict | None = None,
+def fetch_snapshot(cfg: dict, username: str, password: str,
                    now: float | None = None) -> dict:
     """登录官方自助服务并抓取流量总览与加油包列表；失败抛出 SelfServiceError。"""
     if not username or not password:
         raise SelfServiceError("未保存可用账号或密码，无法查询官方流量数据")
     deadline = time.time() + FETCH_DEADLINE_SECONDS
-    client = self_service.get_client(username, password, proxies)
+    client = self_service.get_client(username, password)
     try:
         overview = client.overview()
         _check_deadline(deadline)
@@ -277,7 +277,7 @@ def fetch_snapshot(cfg: dict, username: str, password: str, proxies: dict | None
     except SelfServiceError:
         # 会话过期：强制重新登录后重试一次
         _check_deadline(deadline)
-        client = self_service.get_client(username, password, proxies, force_login=True)
+        client = self_service.get_client(username, password, force_login=True)
         overview = client.overview()
         _check_deadline(deadline)
         flow = client.flow()
@@ -356,7 +356,7 @@ def _buy_confirmation(result) -> tuple[bool, str]:
     return True, ""
 
 
-def use_package(cfg: dict, username: str, password: str, proxies: dict | None,
+def use_package(cfg: dict, username: str, password: str,
                 uuid: str) -> dict:
     """使用/购买指定流量加油包（官方 traffic/buy，不可撤销）。返回 (ok, message, detail)。"""
     if not uuid:
@@ -364,11 +364,11 @@ def use_package(cfg: dict, username: str, password: str, proxies: dict | None,
     if not username or not password:
         return False, "未保存可用账号或密码，无法使用加油包", {}
     try:
-        client = self_service.get_client(username, password, proxies)
+        client = self_service.get_client(username, password)
         try:
             detail = client.traffic_detail(uuid)
         except SelfServiceError:
-            client = self_service.get_client(username, password, proxies, force_login=True)
+            client = self_service.get_client(username, password, force_login=True)
             detail = client.traffic_detail(uuid)
         info = detail.get("trafficInfo") or {}
         cur = detail.get("currentInfo") or {}

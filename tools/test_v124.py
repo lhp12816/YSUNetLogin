@@ -159,21 +159,21 @@ def test_use_package_guards():
     fc = FakeClient({"trafficInfo": {"name": "教师流量加油包", "packagesfee": "5.00", "canPurchaseNum": -1},
                      "currentInfo": {"accountfee": 4.0}})
     with mock.patch.object(traffic.self_service, "get_client", return_value=fc):
-        ok, msg, _ = traffic.use_package({"service": "校园网"}, "u", "p", None, "uuid-1")
+        ok, msg, _ = traffic.use_package({"service": "校园网"}, "u", "p", "uuid-1")
     assert ok is False and "余额不足" in msg and fc.bought == [], (ok, msg, fc.bought)
 
     # 次数已达上限：拒绝且不调用 buy
     fc2 = FakeClient({"trafficInfo": {"name": "加油包", "packagesfee": "1.00", "canPurchaseNum": 0},
                       "currentInfo": {"accountfee": 4.0}})
     with mock.patch.object(traffic.self_service, "get_client", return_value=fc2):
-        ok, msg, _ = traffic.use_package({"service": "校园网"}, "u", "p", None, "uuid-1")
+        ok, msg, _ = traffic.use_package({"service": "校园网"}, "u", "p", "uuid-1")
     assert ok is False and "上限" in msg and fc2.bought == [], (ok, msg)
 
     # 费用 <= 余额：调用一次官方 buy
     fc3 = FakeClient({"trafficInfo": {"name": "教师流量加油包", "packagesfee": "1.00", "canPurchaseNum": 3},
                       "currentInfo": {"accountfee": 4.0}})
     with mock.patch.object(traffic.self_service, "get_client", return_value=fc3):
-        ok, msg, detail = traffic.use_package({"service": "校园网"}, "u", "p", None, "uuid-1")
+        ok, msg, detail = traffic.use_package({"service": "校园网"}, "u", "p", "uuid-1")
     assert ok is True and fc3.bought == ["uuid-1"] and "已使用" in msg and detail["price"] == 1.0, (ok, msg)
 
     # buy 返回 False / 带失败字段：不当作成功，detail 标记 submitted 供上层刷新总览
@@ -191,12 +191,12 @@ def test_use_package_guards():
     for ret in (False, None, {"success": False, "message": "购买次数已达上限"}, {"ok": False}, "购买失败"):
         fc_bad = FakeClientDict(detail_ok, ret)
         with mock.patch.object(traffic.self_service, "get_client", return_value=fc_bad):
-            ok, msg, dt = traffic.use_package({"service": "校园网"}, "u", "p", None, "uuid-1")
+            ok, msg, dt = traffic.use_package({"service": "校园网"}, "u", "p", "uuid-1")
         assert ok is False and "未能确认" in msg and dt.get("submitted") is True, (ret, ok, msg, dt)
         assert fc_bad.bought == ["uuid-1"], fc_bad.bought
     # 缺少凭据/标识：直接拒绝
-    assert traffic.use_package({}, "u", "", None, "uuid-1")[0] is False
-    assert traffic.use_package({}, "u", "p", None, "")[0] is False
+    assert traffic.use_package({}, "u", "", "uuid-1")[0] is False
+    assert traffic.use_package({}, "u", "p", "")[0] is False
     print("[PASS] 加油包使用防护：余额不足/次数上限/缺凭据不调用官方写接口；buy 返回假值或失败字段视为未确认，满足条件才调用一次 buy")
 
 
@@ -343,8 +343,8 @@ def test_gui_api_and_frontend():
         # 界面优化后的关键样式：卡片等高、仅校园网柱状图、稀疏标签
         assert 'align-items: stretch' in css and '.ubar-label.off' in css and '.ubar-stack i.c' in css
         assert "const sparse = usageTab === 'month'" in js and "showLabel ? '' : ' off'" in js
-        assert web_app_mod.APP_VERSION == "1.2.0" and daemon.VERSION == "1.2.0"
-        print("[PASS] GUI API/前端：刷新官方流量、预警设置校验与保存、加油包使用成功/失败提示、仅校园网口径与版本 1.2.0")
+        assert web_app_mod.APP_VERSION == "1.2.1" and daemon.VERSION == "1.2.1"
+        print("[PASS] GUI API/前端：刷新官方流量、预警设置校验与保存、加油包使用成功/失败提示、仅校园网口径与版本 1.2.1")
     finally:
         shutil.rmtree(base, ignore_errors=True)
 

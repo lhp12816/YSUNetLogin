@@ -73,11 +73,11 @@ def test_ui_animation_and_perf_optimizations():
 
 
 def test_version_and_assets_consistency():
-    assert web_app.APP_VERSION == "1.2.0"
-    assert "v1.2.0" in HTML and "'1.2.0'" in JS
+    assert web_app.APP_VERSION == "1.2.1"
+    assert "v1.2.1" in HTML and "'1.2.1'" in JS
     from app import daemon
-    assert daemon.VERSION == "1.2.0"
-    print("[PASS] 版本号一致：web_app / daemon / 前端 均为 1.2.0")
+    assert daemon.VERSION == "1.2.1"
+    print("[PASS] 版本号一致：web_app / daemon / 前端 均为 1.2.1")
 
 
 if __name__ == "__main__":

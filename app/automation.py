@@ -112,7 +112,6 @@ def check_and_recover(
     *,
     cfg: dict,
     creds: dict,
-    proxies: dict | None = None,
     reason: str = "monitor",
     client_factory: Callable = RuijieClient,
     wifi_connect: Callable | None = None,
@@ -124,7 +123,6 @@ def check_and_recover(
       reason, online_before, online_after, action(none|login|no_credentials),
       message, login_error, account
     """
-    proxies = proxies or {}
     result = {
         "reason": reason,
         "online_before": None,
@@ -143,7 +141,7 @@ def check_and_recover(
                 pass
 
     # 1) 检测当前是否在线（门户会话确认，不要求本程序保存过账号）
-    client = client_factory(proxies=proxies)
+    client = client_factory()
     online = False
     status_error = ""
     try:
@@ -185,7 +183,7 @@ def check_and_recover(
     login_ok = False
     login_error = ""
     try:
-        fresh = client_factory(proxies=proxies)
+        fresh = client_factory()
         raw = fresh.login(user, pwd, svc)
         if isinstance(raw, dict):
             login_ok = bool(raw.get("success"))
@@ -199,7 +197,7 @@ def check_and_recover(
     # 5) 复核（以门户状态为准；查询失败时才退回登录调用结果）
     verified: bool | None = None
     try:
-        check = client_factory(proxies=proxies).get_status()
+        check = client_factory().get_status()
         # 仅在门户明确返回在线/离线结论时采信；查询异常（带 error）视为未知，回退到登录结果
         if isinstance(check, dict) and "online" in check and not check.get("error"):
             verified = bool(check.get("online"))
