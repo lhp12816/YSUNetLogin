@@ -79,7 +79,7 @@ class SelfServiceClient:
             if "/cas-sso/login" in after.url:
                 err = BeautifulSoup(after.text, "html.parser").find(id="errorMessage")
                 msg = err.get_text(strip=True) if err else "统一身份认证未通过（账号或密码错误，或需要安全验证）"
-                raise SelfServiceError(f"自助服务登录失败：{msg}")
+                raise SelfServiceError(f"校园网流量查询登录失败：{msg}")
             # 已获得 CAS SSO 会话，再访问自助服务入口以完成 OAuth2 授权
             session.get(SELF_URL, timeout=self.timeout, allow_redirects=True)
             self.session = session
@@ -88,9 +88,9 @@ class SelfServiceClient:
         except SelfServiceError:
             raise
         except requests.Timeout:
-            raise SelfServiceError("连接校园网自助服务超时，请稍后重试")
+            raise SelfServiceError("连接校园网流量查询服务超时，请稍后重试")
         except Exception as exc:
-            raise SelfServiceError(f"连接校园网自助服务失败：{type(exc).__name__}")
+            raise SelfServiceError(f"连接校园网流量查询服务失败：{type(exc).__name__}")
 
     # ---- 通用请求 -----------------------------------------------------------
     def api(self, method: str, path: str, data: dict | None = None, _retry: bool = True):
@@ -111,16 +111,16 @@ class SelfServiceClient:
             resp = self.session.request(method.upper(), BASE + path, **kwargs)
             ctype = str(resp.headers.get("content-type") or "")
             if resp.status_code in (401, 403) or "text/html" in ctype:
-                raise SelfServiceError("自助服务会话已失效")
+                raise SelfServiceError("流量查询登录已过期")
             try:
                 obj = resp.json()
             except Exception:
-                raise SelfServiceError("自助服务返回了无法解析的内容")
+                raise SelfServiceError("流量查询服务返回了无法解析的内容")
             if not isinstance(obj, dict):
-                raise SelfServiceError("自助服务返回格式异常")
+                raise SelfServiceError("流量查询服务返回格式异常")
             if obj.get("code") != 200:
                 msg = str(obj.get("message") or f"错误码 {obj.get('code')}")
-                raise SelfServiceError(msg if _retry is False else f"自助服务返回错误：{msg}")
+                raise SelfServiceError(msg if _retry is False else f"流量查询服务返回错误：{msg}")
             return obj.get("data")
         except SelfServiceError as exc:
             if _retry:
@@ -131,11 +131,11 @@ class SelfServiceClient:
                 return self.api(method, path, data, _retry=False)
             raise
         except requests.Timeout:
-            raise SelfServiceError("请求校园网自助服务超时")
+            raise SelfServiceError("请求校园网流量查询服务超时")
         except SelfServiceError:
             raise
         except Exception as exc:
-            raise SelfServiceError(f"请求校园网自助服务失败：{type(exc).__name__}")
+            raise SelfServiceError(f"请求校园网流量查询服务失败：{type(exc).__name__}")
 
     # ---- 官方接口 -----------------------------------------------------------
     def overview(self) -> dict:

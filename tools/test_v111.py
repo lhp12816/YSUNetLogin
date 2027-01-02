@@ -187,7 +187,7 @@ def test_daemon_cycle_rules():
             daemon.check_and_recover = lambda **kw: {"action": "login", "online_after": True, "online_before": False,
                                                      "message": "自动登录成功，网络已恢复", "login_error": ""}
             summary = daemon._run_cycle(store, 0, [])
-            assert summary["online"] is False and "外网探针未通过" in summary["message"], summary
+            assert summary["online"] is False and "外网检测未通过" in summary["message"], summary
         finally:
             (daemon.network.probe_state, daemon.storage.auto_wifi_connect, daemon.check_and_recover,
              daemon.storage.wifi_current_ssid) = orig

@@ -106,12 +106,12 @@ def test_action_result_and_api_feedback():
                 saved = json.loads((user_dir / "gui_config.json").read_text(encoding="utf-8"))
                 assert saved["daemon_enabled"] is False, saved
 
-                # UAC 被取消：不再声称已发起成功
+                # 管理员确认被取消：不再声称已发起成功
                 with mock.patch.object(web_app_mod, "_launch_elevated", lambda *a, **k: False):
                     r = api.install_daemon()
-                    assert r["ok"] is False and "UAC" in r["message"], r
+                    assert r["ok"] is False and "管理员权限" in r["message"], r
                     r = api.uninstall_daemon()
-                    assert r["ok"] is False and "UAC" in r["message"], r
+                    assert r["ok"] is False and "管理员权限" in r["message"], r
 
             # 未安装时卸载：直接返回无需卸载，不触发 UAC
             with mock.patch.object(web_app_mod, "_daemon_info",

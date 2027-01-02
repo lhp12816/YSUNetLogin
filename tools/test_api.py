@@ -48,7 +48,7 @@ def main():
     api = Api(app)
 
     boot = api.bootstrap()
-    assert boot["version"] == "1.2.1", boot["version"]
+    assert boot["version"] == "1.2.2", boot["version"]
     assert boot["config"]["accent"] in ("ysu", "indigo", "teal", "violet", "amber", "rose")
     assert "password" not in boot["config"], "bootstrap 不应返回密码字段"
     assert app.online is None

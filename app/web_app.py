@@ -72,7 +72,7 @@ def _launch_elevated(flag: str, job_id: str = "", user_dir: str = "") -> bool:
     except Exception:
         return False
 
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 TRAFFIC_REFRESH_SECONDS = 300  # 校园网剩余流量刷新间隔（秒）
 WINDOW_TITLE = "YSUNetLogin"
 LOGIN_TYPE_MAP = {"1": "Web 认证", "2": "客户端", "3": "微信", "4": "短信"}
@@ -108,6 +108,9 @@ class WebApp:
         self.logs: deque[dict] = deque(maxlen=300)
         self._ready = False
         self._lock = threading.RLock()
+        self._poll_guard = threading.RLock()
+        self._poll_cv = threading.Condition(self._poll_guard)
+        self._poll_running = False
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._monitor_running = False
@@ -166,13 +169,15 @@ class WebApp:
         return data
 
     def _state_payload(self) -> dict:
-        return {
-            "online": self.online,
-            "data": dict(self.status_data or {}),
-            "error": self.status_error,
-            "wifi": self.wifi,
-            "internet": self.internet,
-        }
+        # 状态快照与 _poll_status 写入共用一把锁，保证前端永远拿到一致的一组 online/data/error
+        with self._poll_guard:
+            return {
+                "online": self.online,
+                "data": dict(self.status_data or {}),
+                "error": self.status_error,
+                "wifi": self.wifi,
+                "internet": self.internet,
+            }
 
     def _monitor_payload(self) -> dict:
         in_fast, until_end, next_start = schedule.window_state(self.cfg)
@@ -443,13 +448,13 @@ class WebApp:
         if not text:
             return "操作失败，请稍后重试"
         if "captcha" in low or "验证码" in text:
-            return "需要验证码验证，请输入验证码后重试"
+            return "本次登录需要验证码，请输入验证码后重试"
         if "portal access failed" in low or "portal redirection failed" in low or "portal redirect" in low:
-            return "无法访问校园网认证门户，请确认已连接校园网（WiFi 或网线）后重试"
+            return "无法打开学校登录页面，请确认已连接校园网（WiFi 或网线）后重试"
         if "authentication failed" in low:
-            return "认证失败：账号或密码错误，或所选运营商与套餐不匹配"
+            return "登录失败：账号或密码不正确，或所选运营商与套餐不匹配"
         if "cas-sso login failed" in low or "login failed" in low or "cas redirection failed" in low:
-            return "统一身份认证未通过：请检查学号、密码与运营商"
+            return "学校统一身份认证未通过：请检查学号、密码与运营商"
         if ("timed out" in low or "timeout" in low or "max retries" in low or "connection" in low
                 or "ssl" in low or "proxy" in low or "name or service" in low or "getaddrinfo" in low):
             return "网络连接失败，请检查网络后重试"
@@ -458,37 +463,72 @@ class WebApp:
         if "json" in low and ("decode" in low or "expect" in low):
             return "服务器返回数据格式异常，请稍后重试"
         if "keyerror" in low or "nonetype" in low or "indexerror" in low or "attributeerror" in low:
-            return "认证门户返回数据异常，请稍后重试"
+            return "学校登录页面返回的数据异常，请稍后重试"
         # 已经包含中文（如系统命令输出）则直接使用，限制长度
         if any("\u4e00" <= ch <= "\u9fff" for ch in text):
             return text[:150]
         return "操作失败，请稍后重试"
 
     # ------------------------------------------------------------------ 状态轮询
+    @staticmethod
+    def _status_data_complete(data: dict) -> bool:
+        """在线状态必须带有实际用户/IP 信息，避免出现“已连接但账号 IP 运营商全为 —”的空壳态。"""
+        return bool(data.get("username") or data.get("ip"))
+
     def _poll_status(self) -> dict:
-        """同步查询门户状态并广播；不依赖本程序是否保存过账号密码。"""
+        """同步查询门户状态并广播；并发调用会合并为一次查询并复用结果。
+
+        启动时启动流程、后台监控与前端首次刷新会同时触发状态查询；若不串行化，
+        一次失败查询清空 status_data 可能插在另一次成功查询写入 online=True 之后，
+        产生“已连接 + 全空字段”的临时错态（直到下一次轮询才恢复）。
+        """
+        with self._poll_guard:
+            if self._poll_running:
+                self._poll_cv.wait(timeout=8.0)
+                return {"online": self.online, "error": self.status_error}
+            self._poll_running = True
         try:
-            status = RuijieClient().get_status()
-        except Exception as exc:
-            err = self._friendly(str(exc))
-            self.status_error = err
-            if self.online is None:
-                self.online = False
+            try:
+                status = RuijieClient().get_status()
+            except Exception as exc:
+                err = self._friendly(str(exc))
+                with self._poll_guard:
+                    self.status_error = err
+                    if self.online is None:
+                        self.online = False
+                self._emit_state()
+                return {"online": self.online, "error": err}
+
+            status = status if isinstance(status, dict) else {}
+            data = dict(status.get("data") or {})
+            online_ok = bool(status.get("online"))
+            if online_ok and self._status_data_complete(data):
+                with self._poll_guard:
+                    self.online = True
+                    self.status_data = data
+                    self.status_error = ""
+                self._maybe_fetch_account_name(str(data.get("username") or ""))
+            elif online_ok:
+                # 门户声称在线但信息不完整：有旧的有效在线数据则保留，否则回到“检测中”，绝不显示全 —
+                with self._poll_guard:
+                    has_prev = bool(self.online is True and self._status_data_complete(self.status_data))
+                    if not has_prev:
+                        self.online = None
+                        self.status_data = {}
+                    self.status_error = ""
+            else:
+                with self._poll_guard:
+                    self.online = False
+                    self.status_data = {}
+                    raw_err = str(status.get("error") or "")
+                    self.status_error = self._friendly(raw_err) if raw_err else ""
+            self._sync_tray_tooltip()
             self._emit_state()
-            return {"online": self.online, "error": err}
-        if isinstance(status, dict) and status.get("online"):
-            self.online = True
-            self.status_data = dict(status.get("data") or {})
-            self.status_error = ""
-            self._maybe_fetch_account_name(str(self.status_data.get("username") or ""))
-        else:
-            self.online = False
-            self.status_data = {}
-            raw_err = str((status or {}).get("error") or "")
-            self.status_error = self._friendly(raw_err) if raw_err else ""
-        self._sync_tray_tooltip()
-        self._emit_state()
-        return {"online": self.online, "error": self.status_error}
+            return {"online": self.online, "error": self.status_error}
+        finally:
+            with self._poll_guard:
+                self._poll_running = False
+                self._poll_cv.notify_all()
 
     # ------------------------------------------------------------------ 后台监控
     def _monitor_loop(self) -> None:
@@ -649,7 +689,7 @@ class WebApp:
         info = _daemon_info()
         if info.get("running"):
             # 守护已运行：GUI 不并发执行 WiFi 连接/续租，只同步状态供界面展示
-            self._log("后台守护服务正在运行：自动重连与断网自愈由服务托管", "success")
+            self._log("后台自动重连服务正在运行：由后台负责检查网络并自动恢复", "success")
             with self._lock:
                 self._next_check = 0.0
             self._emit_monitor()
@@ -893,9 +933,9 @@ class WebApp:
         self._log("托盘菜单：立即检测并重连", "info")
         if self._daemon_active():
             self._touch_trigger()
-            self._log("已通知后台守护服务立即检测", "info")
+            self._log("已通知后台服务立即检测", "info")
             self._emit_monitor()
-            self._notify("已通知后台守护立即检测并重连", "info")
+            self._notify("已通知后台服务立即检测并重连", "info")
             return
         if self._start_auto_check("manual"):
             self._notify("已从托盘发起检测：正在检测网络状态并尝试重连…", "info")
@@ -1113,9 +1153,9 @@ class Api:
         if online.get("nodePhysicalLocation"):
             d["接入位置"] = str(online["nodePhysicalLocation"])
         if online.get("authenticationTime"):
-            d["认证时间"] = str(online["authenticationTime"])
+            d["登录时间"] = str(online["authenticationTime"])
         if online.get("nodeMac"):
-            d["节点 MAC"] = str(online["nodeMac"])
+            d["接入设备 MAC"] = str(online["nodeMac"])
         if online.get("isGuest") is not None:
             d["访客用户"] = "是" if online.get("isGuest") else "否"
         if portal.get("loginType"):
@@ -1123,11 +1163,11 @@ class Api:
         if portal.get("vlanId"):
             d["VLAN ID"] = str(portal["vlanId"])
         if portal.get("ssid"):
-            d["WiFi SSID"] = str(portal["ssid"])
+            d["WiFi 名称"] = str(portal["ssid"])
         if portal.get("apMac"):
-            d["AP MAC"] = str(portal["apMac"])
+            d["无线接入点 MAC"] = str(portal["apMac"])
         if portal.get("portalIp") and str(portal.get("portalIp")) != "0.0.0.0":
-            d["Portal IP"] = str(portal["portalIp"])
+            d["登录服务器 IP"] = str(portal["portalIp"])
         if portal.get("welcomeTip"):
             d["欢迎语"] = str(portal["welcomeTip"])
         return d
@@ -1304,7 +1344,7 @@ class Api:
         app = self._app
         app.cfg["auto_wifi"] = bool(enabled)
         ok = app._save_cfg()
-        app._log("掉线时自动恢复 WiFi（有线优先，不限 SSID）：" + ("已启用" if app.cfg["auto_wifi"] else "已关闭"))
+        app._log("掉线时自动恢复 WiFi（有线优先，不限热点名称）：" + ("已启用" if app.cfg["auto_wifi"] else "已关闭"))
         return {"ok": ok, "auto_wifi": app.cfg["auto_wifi"]}
 
     def save_reconnect(self, payload: dict) -> dict:
@@ -1355,8 +1395,8 @@ class Api:
         app._wake.set()
         state = "已启用" if app.cfg["auto_reconnect_enabled"] else "已关闭"
         pts = schedule.parse_time_points(app.cfg.get("drop_points"))
-        drop_note = (f" · 掉线高频检测 {len(pts)} 个时间点（前后 ±{app.cfg['drop_window_minutes']} 分钟按 "
-                     f"{app.cfg['drop_fast_seconds']} 秒检测）") if pts and app.cfg["drop_window_minutes"] > 0 else " · 掉线高频检测未启用"
+        drop_note = (f" · 掉线前后加密检测 {len(pts)} 个时间点（前后 ±{app.cfg['drop_window_minutes']} 分钟，每 "
+                     f"{app.cfg['drop_fast_seconds']} 秒检查一次）") if pts and app.cfg["drop_window_minutes"] > 0 else " · 掉线前后加密检测未启用"
         app._log(f"自动重连{state} · 检测间隔 {interval} 分钟 · 运营商 {app.cfg['auto_reconnect_service']}{drop_note}")
         app._emit_monitor()
         return {"ok": ok, "monitor": app._monitor_payload(),
@@ -1367,8 +1407,8 @@ class Api:
         app = self._app
         if app._daemon_active():
             app._touch_trigger()
-            app._log("已通知后台守护服务立即检测并重连", "info")
-            return {"ok": True, "started": True, "message": "已通知后台守护服务立即检测"}
+            app._log("已通知后台服务立即检测并重连", "info")
+            return {"ok": True, "started": True, "message": "已通知后台服务立即检测"}
         if app._monitor_running:
             return {"ok": False, "started": False, "message": "已有自动检测正在进行"}
         started = app._start_auto_check("manual")
@@ -1402,31 +1442,31 @@ class Api:
         app = self._app
         info = _daemon_info()
         if info.get("installed") and info.get("running") and info.get("config_ok", True):
-            return {"ok": True, "pending": False, "message": "后台守护服务已安装并正在运行", "daemon": info}
+            return {"ok": True, "pending": False, "message": "后台自动重连服务已安装并正在运行", "daemon": info}
         job_id = uuid.uuid4().hex
         if not _launch_elevated("--install-service", job_id, str(app.store.data_dir)):
-            msg = "未获得管理员授权（可能已取消 UAC 弹窗），安装未执行"
+            msg = "未获得管理员权限（可能取消了系统确认窗口），安装未执行"
             app._log(msg, "warning")
             return {"ok": False, "message": msg, "daemon": info}
-        app._log("已请求管理员权限安装后台守护，请在 UAC 弹窗中点击“是”，执行结果会自动反馈", "info")
+        app._log("正在请求管理员权限安装后台自动重连，请在系统弹出的确认窗口中点击“是”，执行结果会自动反馈", "info")
         return {"ok": True, "pending": True, "job_id": job_id, "action": "install",
-                "message": "请在系统 UAC 弹窗中点击“是”；完成后会自动显示安装结果并刷新状态",
+                "message": "请在系统弹出的确认窗口中点击“是”；完成后会自动显示安装结果并刷新状态",
                 "daemon": info}
 
     def uninstall_daemon(self) -> dict:
         app = self._app
         info = _daemon_info()
         if not info.get("installed") and not info.get("orphan_running"):
-            return {"ok": True, "pending": False, "message": "后台守护当前未安装，无需卸载",
+            return {"ok": True, "pending": False, "message": "后台自动重连当前未安装，无需卸载",
                     "daemon": info}
         job_id = uuid.uuid4().hex
         if not _launch_elevated("--uninstall-service", job_id, str(app.store.data_dir)):
-            msg = "未获得管理员授权（可能已取消 UAC 弹窗），卸载未执行"
+            msg = "未获得管理员权限（可能取消了系统确认窗口），卸载未执行"
             app._log(msg, "warning")
             return {"ok": False, "message": msg, "daemon": info}
-        app._log("已请求管理员权限卸载后台守护，请在 UAC 弹窗中点击“是”，执行结果会自动反馈", "info")
+        app._log("正在请求管理员权限卸载后台自动重连，请在系统弹出的确认窗口中点击“是”，执行结果会自动反馈", "info")
         return {"ok": True, "pending": True, "job_id": job_id, "action": "uninstall",
-                "message": "请在系统 UAC 弹窗中点击“是”；完成后会自动显示卸载结果并刷新状态",
+                "message": "请在系统弹出的确认窗口中点击“是”；完成后会自动显示卸载结果并刷新状态",
                 "daemon": info}
 
     def daemon_action(self, job_id: str) -> dict:
@@ -1445,7 +1485,7 @@ class Api:
         message = str(res.get("message") or "")
         if job_id and getattr(app, "_action_logged_job", "") != job_id:
             app._action_logged_job = job_id
-            label = "安装后台守护" if action == "install" else "卸载后台守护"
+            label = "安装后台自动重连" if action == "install" else "卸载后台自动重连"
             app._log(f"{label}{'成功' if ok else '失败'}：{message}", "success" if ok else "error")
             if action == "uninstall" and ok:
                 try:
@@ -1529,7 +1569,7 @@ class Api:
             else:
                 return {"ok": False, "message": "请输入密码", "accounts": app.store.list_accounts()}
         if not app.store.upsert_account(uname, pwd, svc):
-            return {"ok": False, "message": "保存失败：凭据加密写入异常", "accounts": app.store.list_accounts()}
+            return {"ok": False, "message": "保存失败：账号密码加密保存时出错", "accounts": app.store.list_accounts()}
         if app.cfg.get("save_password") and str(app.cfg.get("username") or "") == uname:
             app.cfg["password"] = pwd
             app.cfg["service"] = svc

@@ -1,4 +1,4 @@
-/* YSUNetLogin v1.2.1 — 前端交互逻辑（WebView2 + pywebview 桥接） */
+/* YSUNetLogin v1.2.2 — 前端交互逻辑（WebView2 + pywebview 桥接） */
 (function () {
   'use strict';
 
@@ -39,13 +39,13 @@
   const SERVICE_LIST = ['校园网', '中国联通', '中国电信', '中国移动'];
   const DEVICE_GROUPS = [
     ['身份信息', 'account', ['用户名', 'IP 地址', 'IPv6 地址', 'MAC 地址', '服务']],
-    ['接入信息', 'pin', ['接入位置', '认证时间', '节点 MAC', '访客用户', 'WiFi SSID', 'AP MAC']],
-    ['网络参数', 'globe', ['登录方式', 'VLAN ID', 'Portal IP', '欢迎语']]
+    ['接入信息', 'pin', ['接入位置', '登录时间', '接入设备 MAC', '访客用户', 'WiFi 名称', '无线接入点 MAC']],
+    ['网络参数', 'globe', ['登录方式', 'VLAN ID', '登录服务器 IP', '欢迎语']]
   ];
 
   // ------------------------------------------------------------------ 状态
   const S = {
-    version: '1.2.1', cfg: {}, accents: [], hasPassword: false, hasReconnectPassword: false,
+    version: '1.2.2', cfg: {}, accents: [], hasPassword: false, hasReconnectPassword: false,
     savedAccounts: [],
     online: null, sdata: {}, serr: '', wifi: '', internet: null, internetChecking: false,
     monitor: { enabled: false, interval: 5, next_check_at: 0, running: false, auto_login: false },
@@ -333,19 +333,20 @@
     const w = parseInt(($('dropWindow') || {}).value, 10), f = parseInt(($('dropFast') || {}).value, 10);
     const wmin = isNaN(w) ? 10 : w, fsec = isNaN(f) ? 15 : f;
     if (!pts.length || wmin <= 0) {
-      el.textContent = '未启用掉线高频检测（时间点为空或窗口为 0 分钟）。修改后请点击「保存重连设置」。';
+      el.textContent = '未启用掉线前后加密检测（时间点为空，或前后范围为 0 分钟）。修改后请点击「保存重连设置」。';
       return;
     }
-    el.textContent = `已识别 ${pts.length} 个时间点：${pts.join('、')}；前后 ±${wmin} 分钟内每 ${fsec} 秒检测一次。修改后请点击「保存重连设置」。`;
+    el.textContent = `已识别 ${pts.length} 个时间点：${pts.join('、')}；前后 ±${wmin} 分钟内每 ${fsec} 秒检查一次。修改后请点击「保存重连设置」。`;
   }
 
   function renderShell() {
     const online = S.online, d = S.sdata || {};
     const ip = d.ip || '—', loc = d.location || '—', svc = d.service_name || '—';
+    const infoPending = online === true && !(d.username || d.ip);
     // 侧边栏
     $('sideDot').className = 'status-dot ' + (online === true ? 'good' : online === false ? 'bad' : 'warn');
     $('sideText').textContent = online === true ? '已连接' : online === false ? '未登录' : '检测中';
-    $('sideSub').textContent = online === true ? `${ip} · ${loc}` : (S.serr ? '状态查询异常：' + S.serr : '点击登录以接入校园网');
+    $('sideSub').textContent = online === true ? (infoPending ? '正在同步连接信息…' : `${ip} · ${loc}`) : (S.serr ? '状态查询异常：' + S.serr : '点击登录以接入校园网');
     const nb = $('navBadge');
     if (online === true) { nb.style.display = 'inline-block'; nb.className = 'nav-badge'; nb.textContent = '在线'; }
     else if (online === false) { nb.style.display = 'inline-block'; nb.className = 'nav-badge off'; nb.textContent = '离线'; }
@@ -354,13 +355,13 @@
     const tp = $('topPill');
     tp.className = 'top-pill ' + (online === true ? 'good' : online === false ? 'bad' : 'unknown');
     tp.querySelector('.status-dot').className = 'status-dot ' + (online === true ? 'good' : online === false ? 'bad' : 'warn');
-    $('topPillText').textContent = online === true ? `已连接 · ${ip}` : online === false ? '未连接校园网' : '正在检测状态…';
+    $('topPillText').textContent = online === true ? (infoPending ? '已连接 · 同步中…' : `已连接 · ${ip}`) : online === false ? '未连接校园网' : '正在检测状态…';
     // Hero
     const pill = $('heroPill'), pillText = $('heroPillText');
     if (online === true) {
       pill.className = 'hero-pill'; pillText.textContent = '已连接';
       $('heroTitle').textContent = '网络已连接';
-      $('heroSub').textContent = [ip, loc, svc].filter((x) => x && x !== '—').join(' · ') || '已通过校园网统一身份认证';
+      $('heroSub').textContent = infoPending ? '已连接，正在同步账号与接入信息…' : ([ip, loc, svc].filter((x) => x && x !== '—').join(' · ') || '已通过校园网统一身份认证');
     } else if (online === false) {
       pill.className = 'hero-pill off'; pillText.textContent = '未连接';
       $('heroTitle').textContent = '尚未登录校园网';
@@ -407,7 +408,7 @@
     const nv = $('netValue'), ns = $('netSub'), lv = $('latencyValue');
     const it = S.internet;
     if (S.internetChecking) {
-      nv.textContent = '检测中…'; nv.className = 'stat-val muted'; ns.textContent = '正在探测外网连通性'; lv.textContent = '—'; lv.className = 'stat-val muted';
+      nv.textContent = '检测中…'; nv.className = 'stat-val muted'; ns.textContent = '正在检测外网连接'; lv.textContent = '—'; lv.className = 'stat-val muted';
     } else if (it && it.ok) {
       nv.textContent = '连通'; nv.className = 'stat-val good'; ns.textContent = it.detail || '外网正常';
       lv.textContent = (it.latency_ms || 0) + ' ms'; lv.className = 'stat-val';
@@ -434,19 +435,19 @@
     const daemonOn = !!(S.daemon && S.daemon.running);
     let text = '';
     if (m.running) text = '正在检测网络状态…';
-    else if (m.enabled && daemonOn) text = '后台守护运行中';
+    else if (m.enabled && daemonOn) text = '后台自动重连运行中';
     else if (m.enabled && m.next_check_at > 0) {
       const remain = Math.max(0, Math.round(m.next_check_at - Date.now() / 1000));
       const mm = String(Math.floor(remain / 60)).padStart(2, '0'), ss = String(remain % 60).padStart(2, '0');
       text = remain > 0 ? `${mm}:${ss} 后检测` : '即将检测网络状态…';
     }
     const fast = !!(m.enabled && m.in_fast_window);
-    setT('sideCountdownText', text ? ('自动重连 · ' + (fast ? '高频 · ' : '') + text) : '');
-    setT('topMonitorText', fast ? ('高频检测 · ' + text) : text);
+    setT('sideCountdownText', text ? ('自动重连 · ' + (fast ? '加密检测 · ' : '') + text) : '');
+    setT('topMonitorText', fast ? ('加密检测 · ' + text) : text);
     let noteText;
     if (m.running) noteText = '正在检测并尝试恢复网络…';
-    else if (!m.enabled) noteText = daemonOn ? '自动重连未启用（后台守护仍在自动检测与恢复）' : '自动重连未启用';
-    else noteText = `已启用 · ${fast ? `掉线高频时段（每 ${m.drop_fast_seconds || 15} 秒检测）· ` : ''}${daemonOn ? '由后台守护自动检测与恢复' : (text || '等待调度')}`;
+    else if (!m.enabled) noteText = daemonOn ? '自动重连未启用（后台自动重连仍在运行）' : '自动重连未启用';
+    else noteText = `已启用 · ${fast ? `掉线前后加密检测（每 ${m.drop_fast_seconds || 15} 秒检查一次）· ` : ''}${daemonOn ? '由后台服务自动重连' : (text || '等待下次检查')}`;
     const note = $('reconnectNote');
     if (note && note._lastText !== noteText) { note._lastText = noteText; note.textContent = noteText; }
     const runBtn = $('reconnectRunNow');
@@ -587,8 +588,8 @@
         footNote += '；本月明细合计 ' + fmtMb(monthTotal) + '（含加油包/套餐外流量），总览卡为套餐内额度 ' + fmtMb(snapTotal);
       } else if (usageTab === 'month' && snapUsed > monthTotal + 1024) {
         const recN = Number(usage.records_total || usage.records || 0);
-        footNote += '；官方总览已用 ' + fmtMb(snapUsed) + ' 为实时累计（含未结算会话），比明细多 '
-          + fmtMb(snapUsed - monthTotal) + '（已结算 ' + recN + ' 条）';
+        footNote += '；官方总览的已用流量 ' + fmtMb(snapUsed) + ' 是实时累计值（包含尚未结算的本次上网），比明细多 '
+          + fmtMb(snapUsed - monthTotal) + '（已结算 ' + recN + ' 条记录）';
       }
       $('usageFootNote').textContent = footNote;
     }
@@ -816,6 +817,19 @@
   }
 
   // ------------------------------------------------------------------ 动作
+  let infoRetryTimer = 0, infoRetryCount = 0;
+  function ensureStatusInfo() {
+    const d = S.sdata || {};
+    if (!(S.online === true && !(d.username || d.ip))) { infoRetryCount = 0; return; }
+    if (infoRetryTimer || infoRetryCount >= 3) return;
+    infoRetryCount += 1;
+    infoRetryTimer = setTimeout(async () => {
+      infoRetryTimer = 0;
+      await refreshStatus(true);
+      ensureStatusInfo();
+    }, 1000);
+  }
+
   async function refreshStatus(auto) {
     const btn = $('statusRefresh'), hero = $('heroRefresh');
     if (!auto) { if (btn) btn.classList.add('loading'); if (hero) hero.classList.add('spinning'); }
@@ -823,6 +837,7 @@
     if (btn) btn.classList.remove('loading');
     if (hero) hero.classList.remove('spinning');
     if (res && res.state) { applyState(res.state); renderShell(); renderStatus(); }
+    ensureStatusInfo();
   }
 
   async function doLogin(captcha) {
@@ -1040,28 +1055,28 @@
     if (!pill || !desc) return;
     const st = info.status || {};
     let label = '未安装', tone = 'off';
-    let text = '后台守护未安装；当前由本窗口负责自动重连（关闭窗口后停止）。建议安装后台守护实现无人值守。';
+    let text = '后台自动重连未安装；当前只在打开本窗口时自动检查与重连（关闭窗口后停止）。建议安装后台自动重连，实现关闭窗口后无人值守。';
     if (daemonPending) {
       label = '等待管理员确认…'; tone = 'warn';
       text = (daemonPending.action === 'install' ? '已发起安装请求：' : '已发起卸载请求：') +
-        '请在系统 UAC 弹窗中点击“是”（若弹窗未出现，请查看任务栏闪烁的盾牌图标）。完成后此处会自动显示结果并刷新状态。';
+        '请在系统弹出的确认窗口中点“是”（若窗口没出现，请看任务栏闪烁的盾牌图标）。完成后这里会自动显示结果并刷新状态。';
     } else if (info.orphan_running) {
       label = '残留进程'; tone = 'warn';
-      text = '检测到后台守护进程仍在运行，但系统计划任务已不存在（通常是旧版本残留）。请点击「卸载后台守护」清理，或重新安装覆盖。';
+      text = '检测到后台服务仍在运行，但开机启动任务已不存在（通常是旧版本留下的）。请点击「卸载后台自动重连」清理，或重新安装覆盖。';
     } else if (info.running) {
       label = '运行中'; tone = 'good';
-      const state = st.online ? '已认证可出网' : (st.probe_state === 'no_link' ? '无网络链路' : '未认证');
-      text = `后台守护运行中 · ${state} · 出口：${st.egress === 'wifi' ? ('WiFi ' + (st.wifi_ssid || '')) : (st.egress === 'ethernet' ? '有线' : '无')}` +
+      const state = st.online ? '已联网' : (st.probe_state === 'no_link' ? '没有网络连接' : '尚未登录校园网');
+      text = `后台自动重连运行中 · ${state} · 当前网络：${st.egress === 'wifi' ? ('WiFi ' + (st.wifi_ssid || '')) : (st.egress === 'ethernet' ? '有线' : '无')}` +
         (st.message ? ` · ${st.message}` : '') + (st.consecutive_failures ? ` · 连续失败 ${st.consecutive_failures} 次` : '');
-      if (info.config_ok === false) text += ' · 服务目录缺少凭据：请点击「安装并启用后台守护」重新同步';
+      if (info.config_ok === false) text += ' · 后台没有可用的账号密码：请点击「安装并启用后台自动重连」重新保存';
     } else if (info.installed) {
       label = '已安装未运行'; tone = 'warn';
       if (info.partial) {
-        text = '检测到残留的看门狗计划任务（守护主任务缺失）；请点击「安装并启用后台守护」重新安装，或点击「卸载后台守护」清理。';
+        text = '检测到残留的自动检查任务（主服务不存在）；请点击「安装并启用后台自动重连」重新安装，或点击「卸载后台自动重连」清理。';
       } else if (info.alive) {
-        text = '计划任务与守护进程均存在，但心跳尚未更新（可能正在启动或卡顿）；请稍等几秒后刷新，看门狗会在 5 分钟内自动处理异常。';
+        text = '开机任务和后台服务都存在，但最近运行状态还没更新（可能正在启动或卡住）；请稍等几秒后刷新，后台会在 5 分钟内自动处理。';
       } else {
-        text = '计划任务已安装但守护进程未运行（可能被系统停止或刚安装尚未启动）；点击「安装并启用后台守护」可重新启动并同步凭据，看门狗也会在 5 分钟内尝试拉起。';
+        text = '开机任务已安装，但后台服务没有在运行（可能被系统停止，或刚安装还没启动）；点击「安装并启用后台自动重连」可以重新启动，后台也会在 5 分钟内尝试启动。';
       }
     }
     pill.textContent = label; pill.className = 'pill ' + tone;
@@ -1119,13 +1134,13 @@
       startDaemonPending('install', res.job_id, res.message);
     } else {
       renderDaemon();
-      toast(res.message || '后台守护服务已安装并正在运行', 'success');
+      toast(res.message || '后台自动重连服务已安装并正在运行', 'success');
       loadDaemon();
     }
   }
 
   async function uninstallDaemon() {
-    if (!(await confirmDialog('卸载后台守护', '卸载后将移除开机自启的系统计划任务，结束守护进程并清除服务目录中的加密凭据，断网自动重连仅在打开本窗口时生效。确定继续吗？', '确认卸载', true))) return;
+    if (!(await confirmDialog('卸载后台自动重连', '卸载后会移除开机自启任务，结束后台服务并清除其中保存的加密账号密码；之后断网自动重连只在打开本窗口时生效。确定继续吗？', '确认卸载', true))) return;
     const res = await call('uninstall_daemon');
     if (!res || !res.ok) {
       toast((res && res.message) || '卸载失败', 'error');
@@ -1137,7 +1152,7 @@
       startDaemonPending('uninstall', res.job_id, res.message);
     } else {
       renderDaemon();
-      toast(res.message || '后台守护当前未安装，无需卸载', 'info');
+      toast(res.message || '后台自动重连当前未安装，无需卸载', 'info');
       loadDaemon();
     }
   }
@@ -1197,8 +1212,8 @@
       if (!silent) {
         const pts = previewDropPoints(S.cfg.drop_points || '');
         const extra = (pts.length && S.cfg.drop_window_minutes > 0)
-          ? `；掉线高频：${pts.length} 个时间点 ±${S.cfg.drop_window_minutes} 分钟 / 每 ${S.cfg.drop_fast_seconds} 秒`
-          : '；掉线高频检测未启用';
+          ? `；掉线前后加密检测：${pts.length} 个时间点，前后 ±${S.cfg.drop_window_minutes} 分钟，每 ${S.cfg.drop_fast_seconds} 秒检查一次`
+          : '；掉线前后加密检测未启用';
         toast(`自动重连设置已保存（${S.cfg.auto_reconnect_enabled ? '已启用' : '已关闭'}，每 ${S.cfg.auto_reconnect_interval} 分钟检测${extra}）`, 'success');
       }
     } else {
@@ -1219,7 +1234,7 @@
         <input id="accFormUser" class="input" type="text" placeholder="请输入学号或工号" maxlength="32" autocomplete="off" spellcheck="false"></div>
       <div class="field"><label for="accFormPwd">密码</label>
         <input id="accFormPwd" class="input" type="password" placeholder="请输入密码" maxlength="64" autocomplete="off">
-        <div class="field-hint" style="color:var(--muted)">仅在本机用 DPAPI 加密保存；保存过程不联网，未连接校园网也可以保存</div></div>
+        <div class="field-hint" style="color:var(--muted)">仅保存在这台电脑本机，使用 Windows 系统加密；保存过程不联网，未连接校园网也可以保存</div></div>
       <div class="field"><label for="accFormService">网络运营商</label>
         <select id="accFormService" class="input select">${SERVICE_LIST.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select></div>`;
     return await openModal({
@@ -1273,7 +1288,7 @@
         `<div class="acc-actions"><button class="btn btn-outline btn-sm" data-acc-use="${esc(a.username)}">使用</button>` +
         `<button class="btn btn-soft-danger btn-sm" data-acc-del="${esc(a.username)}">删除</button></div></div>`).join('') + `</div>`;
     }
-    html += `<div style="margin-top:12px;font-size:12px;color:var(--muted);line-height:1.6">所有账号密码均以 DPAPI 加密保存在 credentials.dat 中，仅本机当前用户可解密，不保存明文。</div>`;
+    html += `<div style="margin-top:12px;font-size:12px;color:var(--muted);line-height:1.6">所有账号密码都保存在本机，使用 Windows 系统加密（只有这台电脑上的当前用户能解密），不保存明文。</div>`;
     const buttons = [{ label: '添加账号', cls: 'btn-outline', value: 'add' }];
     if (info.username && info.has_password) {
       buttons.push({
@@ -1303,7 +1318,7 @@
           const uname = b.getAttribute('data-acc-del');
           const closeBtn = root.querySelector('.modal-foot .btn-primary');
           if (closeBtn) closeBtn.click();
-          if (!(await confirmDialog('删除已保存账号', `确定要删除已保存的账号 ${uname} 吗？其密码也会从凭据文件中移除。`, '确认删除', true))) return;
+          if (!(await confirmDialog('删除已保存账号', `确定要删除已保存的账号 ${uname} 吗？其密码也会从本机保存的账号密码中移除。`, '确认删除', true))) return;
           const res = await call('delete_saved_account', uname);
           if (res && res.ok) {
             S.savedAccounts = res.accounts || [];
@@ -1551,7 +1566,7 @@
       if (ev.type === 'state') {
         applyState(ev.data);
         const wasOnline = S.online;
-        renderShell(); renderStatus();
+        renderShell(); renderStatus(); ensureStatusInfo();
         if (wasOnline !== true && S.online === false && S.page !== 'login') { /* state updated */ }
         if (S.online === false && S.device && S.device['提示']) { /* keep */ }
       } else if (ev.type === 'monitor') {
@@ -1583,15 +1598,15 @@
           try {
             const r = await window.pywebview.api.bootstrap();
             if (r && r.version && r.config) { boot = r; break; }
-            lastError = 'bootstrap 返回异常：' + JSON.stringify(r);
+            lastError = '启动数据异常：' + JSON.stringify(r);
           } catch (e) { lastError = String((e && e.message) || e); }
-        } else { lastError = 'pywebview 桥接尚未就绪'; }
+        } else { lastError = '后台服务尚未就绪，请稍候…'; }
         await sleep(200);
       }
       if (!boot) {
         initRunning = false;
         const m = $('bootMask');
-        if (m) m.innerHTML = `<div style="font-size:15px;font-weight:700;color:#EAF2FC">无法连接到应用后端</div><div style="color:#93A4C4;max-width:560px;text-align:center;line-height:1.7">${esc(lastError || '未知错误')}<br>请重新启动 YSUNetLogin；若反复出现请检查被杀毒软件拦截。</div>`;
+        if (m) m.innerHTML = `<div style="font-size:15px;font-weight:700;color:#EAF2FC">无法连接到后台服务</div><div style="color:#93A4C4;max-width:560px;text-align:center;line-height:1.7">${esc(lastError || '未知错误')}<br>请重新启动 YSUNetLogin；若反复出现请检查是否被杀毒软件拦截。</div>`;
         return;
       }
       S.version = boot.version;
@@ -1613,6 +1628,7 @@
       renderShell(); renderStatus(); renderDevice(); renderAccount(); renderLogs(); renderMonitor(); renderDaemon();
       renderTraffic();
       hydrateIcons();
+      ensureStatusInfo();
       setInterval(tick, 500);
       await sleep(180);
       $('bootMask').classList.add('hide');

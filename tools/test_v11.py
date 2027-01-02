@@ -81,7 +81,7 @@ def test_api_v11_live():
         app.cfg = app.store.load()
         api = Api(app)
         boot = api.bootstrap()
-        assert boot["version"] == "1.2.1" and "daemon" in boot
+        assert boot["version"] == "1.2.2" and "daemon" in boot
         assert "password" not in boot["config"]
         wifi = api.get_wifi()
         assert wifi["ok"] and isinstance(wifi["profiles"], list) and "link" in wifi

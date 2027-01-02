@@ -209,6 +209,6 @@ def check_and_recover(
     if final_online:
         result["message"] = "自动登录成功，网络已恢复"
     else:
-        detail = login_error[:120] if login_error else ("登录成功但门户复核仍未在线" if login_ok else "登录失败")
+        detail = login_error[:120] if login_error else ("登录成功但复查仍未在线" if login_ok else "登录失败")
         result["message"] = f"自动登录失败：{detail}"
     return result

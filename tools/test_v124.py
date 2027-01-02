@@ -241,7 +241,7 @@ def test_usage_aggregation_from_official_records():
     assert u["totals"]["month"]["total_mb"] == 615.0 + 999.0 + 1024.0, u["totals"]["month"]
     assert u["charts"]["month"]["series"][30]["current"] is True and u["charts"]["month"]["series"][30]["label"] == "31"
     assert "中国联通" not in u["charts"]["today"]["note"]
-    assert "按国内下行流量计" in u["charts"]["today"]["note"] and "未结算会话不计入" in u["charts"]["today"]["note"]
+    assert "按国内下行流量计" in u["charts"]["today"]["note"] and "尚未结算的本次上网不计入" in u["charts"]["today"]["note"]
     assert u["records"] == 5, u["records"]
     assert u["truncated"] is False and u["records_total"] == 9, (u["truncated"], u["records_total"])
     # 官方记录超过 600 条上限时标记 truncated 并在脚注说明
@@ -343,8 +343,8 @@ def test_gui_api_and_frontend():
         # 界面优化后的关键样式：卡片等高、仅校园网柱状图、稀疏标签
         assert 'align-items: stretch' in css and '.ubar-label.off' in css and '.ubar-stack i.c' in css
         assert "const sparse = usageTab === 'month'" in js and "showLabel ? '' : ' off'" in js
-        assert web_app_mod.APP_VERSION == "1.2.1" and daemon.VERSION == "1.2.1"
-        print("[PASS] GUI API/前端：刷新官方流量、预警设置校验与保存、加油包使用成功/失败提示、仅校园网口径与版本 1.2.1")
+        assert web_app_mod.APP_VERSION == "1.2.2" and daemon.VERSION == "1.2.2"
+        print("[PASS] GUI API/前端：刷新官方流量、预警设置校验与保存、加油包使用成功/失败提示、仅校园网口径与版本 1.2.2")
     finally:
         shutil.rmtree(base, ignore_errors=True)
 

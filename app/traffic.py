@@ -562,8 +562,8 @@ def build_usage(records: list, now: float | None = None, total: int | None = Non
     today_tot = _tot((days.get(today.strftime("%Y-%m-%d")) or {}).get("campus"))
     week_tot = _sum_range(week_start)
     month_tot = _sum_range(month_start)
-    source_note = ("官方业务明细的已结算记录（按国内下行流量计，不含上行与运营商宽带，账户级共用）；"
-                   "未结算会话不计入，跨天记录按起止时间分摊为估算")
+    source_note = ("官方用量明细中的已结算记录（按国内下行流量计，不含上行流量和运营商宽带，账号下所有设备共用）；"
+                   "尚未结算的本次上网不计入，跨天记录按起止时间分摊为估算值")
     total_records = max(valid_records, int(total or 0))
     truncated = bool(total is not None and total_records > valid_records)
     if truncated:

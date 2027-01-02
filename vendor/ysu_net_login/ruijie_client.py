@@ -445,7 +445,7 @@ class RuijieClient:
         """获取当前网络状态（便捷方法）"""
         try:
             is_logged_in, info = self.check_login_status()
-            if is_logged_in:
+            if is_logged_in and self._online_user_valid(info):
                 portal_info = (info.get("portalOnlineUserInfo") or {}) if isinstance(info, dict) else {}
                 online_info = (info.get("onlineUser") or {}) if isinstance(info, dict) else {}
                 return {
@@ -458,11 +458,12 @@ class RuijieClient:
                         "location": online_info.get("nodePhysicalLocation", "—")
                     }
                 }
-            else:
-                # check_login_status 仅在其内部异常时返回 (False, None)，与“未登录但有重定向 URL”区分
-                if info is None:
-                    return {"online": False, "data": {}, "error": "portal status unavailable"}
-                return {"online": False, "data": {}}
+            if is_logged_in:
+                return {"online": False, "data": {}, "error": "portal status incomplete"}
+            # check_login_status 仅在其内部异常时返回 (False, None)，与“未登录但有重定向 URL”区分
+            if info is None:
+                return {"online": False, "data": {}, "error": "portal status unavailable"}
+            return {"online": False, "data": {}}
         except Exception as e:
             return {"online": False, "data": {}, "error": str(e)}
 
@@ -514,6 +515,22 @@ class RuijieClient:
 
         return self._unwrap_response(response, json_response=True)
 
+    @staticmethod
+    def _online_user_valid(info) -> bool:
+        """判断 getOnlineUserInfo 返回的 data 是否包含真实在线用户信息。
+
+        占位会话/异常响应可能带 HTTP 200 且缺少 redirectUrl，但 result=fail 或没有任何用户字段；
+        这种情况不能当作“已登录”，否则界面会出现“已连接但账号/IP 全为空”的空壳状态。
+        """
+        if not isinstance(info, dict):
+            return False
+        portal = info.get("portalOnlineUserInfo")
+        if not isinstance(portal, dict):
+            return False
+        if str(portal.get("result") or "").lower() in ("fail", "failed"):
+            return False
+        return bool(str(portal.get("userName") or portal.get("userId") or "").strip())
+
     def check_login_status(self):
         """
         检查当前登录状态
@@ -523,32 +540,38 @@ class RuijieClient:
         """
         try:
             user_info = self.get_online_user_info()
-            portal_info = (user_info.get("portalOnlineUserInfo") or {}) if isinstance(user_info, dict) else {}
-            redirect_url = portal_info.get("redirectUrl")
-
-            if redirect_url:
-                # 占位 sessionId 可能在后端已在线时仍返回未登录，
-                # 这里用真实门户会话再确认一次（与命令行版 2.0.0 的补丁保持一致）。
-                try:
-                    session_info = self.redirect_to_portal()
-                    online_status = self.user_online(session_info)
-                    if online_status.get("online", False):
-                        session_user_info = self.get_online_user_info(
-                            session_info["sessionId"]
-                        )
-                        return True, session_user_info
-                except Exception as fallback_error:
-                    self._log(
-                        f"Portal-session status fallback failed: {fallback_error}"
-                    )
-
-                return False, redirect_url
-            else:
-                # 已登录
-                return True, user_info
         except Exception as e:
             self._log(f"Error checking login status: {e}")
             return False, None
+        portal_info = user_info.get("portalOnlineUserInfo") if isinstance(user_info, dict) else {}
+        redirect_url = portal_info.get("redirectUrl") if isinstance(portal_info, dict) else None
+
+        if self._online_user_valid(user_info):
+            return True, user_info
+
+        # 占位 sessionId 通常返回未登录；也可能返回缺少 redirectUrl 的不完整数据。
+        # 统一用真实门户会话复核，绝不因“没有 redirectUrl”就判定已登录。
+        verified_offline = False
+        try:
+            session_info = self.redirect_to_portal()
+            online_status = self.user_online(session_info)
+            if online_status.get("online", False):
+                session_id = session_info.get("sessionId")
+                for attempt in range(2):
+                    session_user_info = self.get_online_user_info(session_id)
+                    if self._online_user_valid(session_user_info):
+                        return True, session_user_info
+                    if attempt == 0:
+                        time.sleep(0.12)
+                # 会话显示在线但拿不到用户信息：不返回空壳在线数据，交由后续轮询恢复
+                self._log("Portal session reported online but user info is incomplete")
+                return False, None
+            verified_offline = True
+        except Exception as fallback_error:
+            self._log(f"Portal-session status fallback failed: {fallback_error}")
+        if redirect_url or verified_offline:
+            return False, redirect_url or ""
+        return False, None
 
     def get_available_services(self, username, password):
         """

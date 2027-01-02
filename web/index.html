@@ -41,7 +41,7 @@
         <div class="side-status-sub" id="sideSub">正在获取网络状态…</div>
         <div class="side-countdown" id="sideCountdown"><span data-icon="refresh"></span><span id="sideCountdownText"></span></div>
       </div>
-      <div class="side-version" id="sideVersion">v1.2.1</div>
+      <div class="side-version" id="sideVersion">v1.2.2</div>
     </div>
   </aside>
 
@@ -114,7 +114,7 @@
                 <button class="btn btn-primary btn-lg" id="loginBtn"><span class="btn-label">立即登录</span></button>
                 <button class="btn btn-outline btn-lg" id="logoutBtn" disabled><span data-icon="power"></span><span class="btn-label">下线</span></button>
               </div>
-              <p class="fineprint"><span data-icon="lock"></span>密码使用 Windows DPAPI（当前用户 + 应用熵）加密保存于凭据文件，仅本机可解密。</p>
+              <p class="fineprint"><span data-icon="lock"></span>密码使用 Windows 系统加密保存在本机，只有这台电脑上的当前用户能解密。</p>
             </div>
           </div>
 
@@ -132,7 +132,7 @@
               <div class="card-head"><h3>快捷操作</h3></div>
               <div class="stack">
                 <button class="btn btn-outline" id="quickRefresh"><span data-icon="refresh"></span>刷新网络状态</button>
-                <button class="btn btn-outline" id="quickWifi"><span data-icon="wifi"></span>连接首选 WiFi（不限 SSID）</button>
+                <button class="btn btn-outline" id="quickWifi"><span data-icon="wifi"></span>连接首选 WiFi（不限热点名称）</button>
                 <button class="btn btn-outline" data-goto="settings"><span data-icon="settings"></span>打开偏好设置</button>
               </div>
             </div>
@@ -153,7 +153,7 @@
         <header class="phead">
           <div>
             <h1>网络状态</h1>
-            <p class="psub">实时查看认证信息与外网连通质量</p>
+            <p class="psub">实时查看登录信息和上网连接情况</p>
           </div>
           <div class="phead-actions">
             <button class="btn btn-primary" id="statusRefresh"><span data-icon="refresh"></span><span class="btn-label">刷新状态</span></button>
@@ -209,7 +209,7 @@
           </div>
           <div class="card">
             <div class="card-head">
-              <div><h3>其他在线设备</h3><p class="psub" style="margin-top:2px">同一账号在其它终端上的在线会话；本机不会被误下线</p></div>
+              <div><h3>其他在线设备</h3><p class="psub" style="margin-top:2px">同一账号在其他设备上的登录；本机不会被误下线</p></div>
               <div style="display:flex;gap:8px;align-items:center">
                 <button class="btn btn-outline btn-sm" id="otherDevicesRefresh"><span data-icon="refresh"></span>刷新列表</button>
                 <button class="btn btn-soft-danger btn-sm" id="kickOthersBtn"><span data-icon="power"></span>下线其他设备</button>
@@ -399,12 +399,12 @@
           <div class="card set-card">
             <div class="set-head">
               <span class="ico-badge lg" data-icon="globe"></span>
-              <div><h3>网络</h3><p>WiFi 自动连接与手动切换；校园网认证与流量查询始终直连，不受系统代理影响</p></div>
+              <div><h3>网络</h3><p>WiFi 自动连接与手动切换；校园网登录和流量查询始终直连，不受电脑代理影响</p></div>
             </div>
             <div class="set-row">
               <div class="set-info">
                 <div class="set-title">掉线时自动恢复 WiFi</div>
-                <div class="set-desc">有线优先：仅当没有可用有线时，自动连接首选或已保存的 WiFi（不限 SSID，不强制 iYanDa）</div>
+                <div class="set-desc">有线优先：没有可用网线时，自动连接首选或已保存的 WiFi（不限热点名称，也不强制 iYanDa）</div>
               </div>
               <div class="set-ctrl"><label class="switch"><input type="checkbox" id="autoWifi"><span class="slider"></span></label></div>
             </div>
@@ -420,7 +420,7 @@
             <div class="set-row">
               <div class="set-info">
                 <div class="set-title">当前 WiFi 与快速切换</div>
-                <div class="set-desc">读取电脑当前已连接的 WiFi（不限于 iYanDa），并从系统已保存的网络中选择切换</div>
+                <div class="set-desc">查看电脑当前连接的 WiFi（不限于 iYanDa），并从电脑已保存的网络中快速切换</div>
               </div>
               <div class="set-ctrl" style="flex-wrap:wrap;justify-content:flex-end">
                 <span id="wifiNow" style="font-size:12.5px;color:var(--muted);width:100%;text-align:right">当前 WiFi：—</span>
@@ -435,12 +435,12 @@
           <div class="card set-card">
             <div class="set-head">
               <span class="ico-badge lg" data-icon="refresh"></span>
-              <div><h3>自动重连</h3><p>定时检测在线状态，掉线时自动使用指定账号重新认证</p></div>
+              <div><h3>自动重连</h3><p>定时检查是否在线，掉线时自动用指定账号重新登录</p></div>
             </div>
             <div class="set-row">
               <div class="set-info">
                 <div class="set-title">启用断网自动重连</div>
-                <div class="set-desc" id="reconnectDesc">开启后立即按设定间隔开始后台检测；检测不会因为本程序没有输入过账号而误判</div>
+                <div class="set-desc" id="reconnectDesc">开启后按设定间隔检查网络；即使不是在当前窗口登录的，也能正确识别是否在线</div>
               </div>
               <div class="set-ctrl"><label class="switch"><input type="checkbox" id="reconnectEnabled"><span class="slider"></span></label></div>
             </div>
@@ -455,14 +455,14 @@
               </div>
             </div>
             <div class="set-block">
-              <div class="set-block-title">掉线时间点高频检测</div>
-              <div class="set-block-desc">校园网每天在固定时刻可能掉线。在以下时间点前后自动切换为高频检测，掉线后更快发现并恢复；时间格式 HH:MM，用逗号、空格或换行分隔，可自由增删。</div>
+              <div class="set-block-title">掉线前后加密检测</div>
+              <div class="set-block-desc">校园网每天在固定时刻可能掉线。在下面这些时间点前后，程序会自动更频繁地检查网络，掉线后能更快恢复。时间格式 HH:MM，用逗号、空格或换行分隔，可自由增删。</div>
               <textarea id="dropPoints" class="input textarea" rows="2" placeholder="例如：05:00, 08:00, 11:50, 14:00, 17:30, 18:30, 23:59, 00:00" spellcheck="false" autocomplete="off"></textarea>
               <div class="inline-fields">
-                <div class="inline-field"><span>掉线点前后窗口</span><input id="dropWindow" class="input sm num" type="number" min="0" max="120" step="1"><span>分钟</span></div>
-                <div class="inline-field"><span>窗口内高频间隔</span><input id="dropFast" class="input sm num" type="number" min="5" max="300" step="1"><span>秒</span></div>
+                <div class="inline-field"><span>时间点前后范围</span><input id="dropWindow" class="input sm num" type="number" min="0" max="120" step="1"><span>分钟</span></div>
+                <div class="inline-field"><span>加密检查间隔</span><input id="dropFast" class="input sm num" type="number" min="5" max="300" step="1"><span>秒</span></div>
               </div>
-              <div class="field-hint" id="dropHint">默认预置常见掉线时间点；将窗口设为 0 分钟可关闭高频检测。修改后请点击「保存重连设置」。</div>
+              <div class="field-hint" id="dropHint">默认已填入常见掉线时间点；把前后范围设为 0 分钟可关闭加密检测。修改后请点击「保存重连设置」。</div>
             </div>
             <div class="set-block">
               <div class="set-block-title">重连账号</div>
@@ -486,24 +486,24 @@
             </div>
           </div>
 
-          <!-- 无人值守守护 -->
+          <!-- 后台自动重连（无人值守） -->
           <div class="card set-card">
             <div class="set-head">
               <span class="ico-badge lg" data-icon="shield"></span>
-              <div><h3>无人值守守护</h3><p>后台服务开机自启（无需登录桌面），持续探测并在断网/掉线时自动恢复，关闭本窗口后仍运行</p></div>
+              <div><h3>后台自动重连（无人值守）</h3><p>安装后开机自动运行（不用先登录桌面），持续检查网络并在断网或掉线时自动恢复，关闭本窗口后也继续工作</p></div>
             </div>
             <div class="set-row">
               <div class="set-info">
-                <div class="set-title">守护服务状态</div>
-                <div class="set-desc" id="daemonDesc">正在检测后台守护状态…</div>
+                <div class="set-title">后台服务状态</div>
+                <div class="set-desc" id="daemonDesc">正在检查后台服务状态…</div>
               </div>
               <div class="set-ctrl"><span class="pill" id="daemonPill">检测中</span></div>
             </div>
             <div class="set-actions">
-              <button class="btn btn-primary" id="daemonInstallBtn"><span data-icon="power"></span>安装并启用后台守护</button>
-              <button class="btn btn-outline" id="daemonUninstallBtn"><span data-icon="trash"></span>卸载后台守护</button>
+              <button class="btn btn-primary" id="daemonInstallBtn"><span data-icon="power"></span>安装并启用后台自动重连</button>
+              <button class="btn btn-outline" id="daemonUninstallBtn"><span data-icon="trash"></span>卸载后台自动重连</button>
               <button class="btn btn-outline" id="daemonRefreshBtn"><span data-icon="refresh"></span>刷新状态</button>
-              <span class="hint" id="daemonNote">安装 / 卸载需要管理员权限（UAC），执行结果会实时反馈；凭据以机器作用域 DPAPI 加密保存在 ProgramData，与系统计划任务绑定。</span>
+              <span class="hint" id="daemonNote">安装、卸载需要管理员权限，系统会弹出确认窗口；执行结果会实时显示。账号密码会加密保存在本机服务目录中，并随开机启动任务一起运行。</span>
             </div>
           </div>
 
@@ -533,14 +533,14 @@
           <div class="card set-card">
             <div class="set-head">
               <span class="ico-badge lg" data-icon="lock"></span>
-              <div><h3>数据与隐私</h3><p>凭据与配置文件的本地管理</p></div>
+              <div><h3>数据与隐私</h3><p>账号密码与配置文件的本地管理</p></div>
             </div>
             <div class="set-row" style="align-items:flex-start">
               <div class="set-info">
                 <div class="set-title">本地存储说明</div>
                 <div class="set-desc" style="line-height:1.8">
-                  · 偏好设置：<span class="mono-path" id="cfgDirText">~/.ysunetlogin/gui_config.json</span><br>
-                  · 加密凭据：<span class="mono-path">~/.ysunetlogin/credentials.dat</span>（Windows DPAPI 当前用户范围 + 应用附加熵加密，仅本机同一用户可解密，不保存明文密码；可保存多个账号密码并按需切换）
+                  · 配置文件：<span class="mono-path" id="cfgDirText">~/.ysunetlogin/gui_config.json</span><br>
+                  · 保存的账号密码：<span class="mono-path">~/.ysunetlogin/credentials.dat</span>（使用 Windows 系统加密，只有这台电脑上的当前用户能解密；不保存明文密码，可保存多个账号并按需切换）
                 </div>
               </div>
               <div class="set-ctrl" style="flex-direction:column;align-items:stretch;gap:8px">
@@ -565,8 +565,8 @@
           <div class="about-hero">
             <div class="about-logo"><img src="assets/ysu-emblem.png" alt="燕山大学"></div>
             <h2>YSUNetLogin</h2>
-            <span class="ver-pill" id="aboutVersion">v1.2.1 · 极光玻璃界面</span>
-            <p>面向燕山大学校园网的登录图形界面工具 —— 基于锐捷 V2 认证门户的统一身份认证流程，提供一键登录、多账号保存与切换、掉线时间点高频检测、最小化到系统托盘、任意 WiFi 切换、在线设备管理（含下线其他设备）、三态探针与后台守护自愈、多主题外观等能力。</p>
+            <span class="ver-pill" id="aboutVersion">v1.2.2 · 极光玻璃界面</span>
+            <p>面向燕山大学校园网的登录与自动连接工具 —— 使用学校统一身份认证登录校园网，支持一键登录、保存多个账号并切换、掉线后自动重连（关闭窗口也能在后台工作）、在掉线高发时段更勤快地检查网络、最小化到系统托盘、切换任意已保存的 WiFi、管理在线设备（可下线其他设备）以及多套主题外观。</p>
           </div>
           <div class="card">
             <div class="card-head"><h3>功能特性</h3></div>
@@ -574,9 +574,9 @@
               <div class="feat"><span class="ico-badge" data-icon="login"></span><div class="t">一键登录</div><div class="d">统一身份认证，支持校园网 / 联通 / 电信 / 移动</div></div>
               <div class="feat"><span class="ico-badge" data-icon="device"></span><div class="t">设备管理</div><div class="d">本机详情与其他在线设备一键下线</div></div>
               <div class="feat"><span class="ico-badge" data-icon="account"></span><div class="t">账户信息</div><div class="d">套餐余额、剩余流量与在线设备查询</div></div>
-              <div class="feat"><span class="ico-badge" data-icon="refresh"></span><div class="t">断连自动重连</div><div class="d">有线优先、SSID 无关；后台守护开机即生效并自动认证</div></div>
+              <div class="feat"><span class="ico-badge" data-icon="refresh"></span><div class="t">断连自动重连</div><div class="d">有线优先，不限定 WiFi 名称；安装后台服务后开机即生效，关掉窗口也能自动恢复</div></div>
               <div class="feat"><span class="ico-badge" data-icon="spark"></span><div class="t">极光玻璃主题</div><div class="d">深色 / 浅色 / 跟随系统与 6 种主题强调色</div></div>
-              <div class="feat"><span class="ico-badge" data-icon="lock"></span><div class="t">安全凭据</div><div class="d">DPAPI + 应用熵加密，凭据与配置分离存储</div></div>
+              <div class="feat"><span class="ico-badge" data-icon="lock"></span><div class="t">账号安全</div><div class="d">账号密码使用 Windows 系统加密保存在本机，配置与账号分开存放</div></div>
             </div>
           </div>
           <div class="card">
@@ -594,14 +594,14 @@
               <button class="btn btn-ghost btn-sm" data-url="https://github.com/KamijoToma/YSUNetLoginv2"><span data-icon="external"></span>打开</button>
             </div>
           </div>
-          <div class="about-foot">本工具为社区维护的非官方工具，与燕山大学及锐捷网络无隶属关系；仅供学习研究与个人合法使用，请遵守学校网络管理规定。<br>界面图标来自燕山大学视觉识别系统（VI）。</div>
+          <div class="about-foot">本工具为社区维护的非官方工具，与燕山大学及校园网服务商无隶属关系；仅供学习研究与个人合法使用，请遵守学校网络管理规定。<br>界面图标来自燕山大学视觉识别系统（VI）。</div>
         </div>
       </section>
     </div>
 
     <footer class="statusbar">
       <div class="bar-left"><span class="bar-dot" id="barDot"></span><span class="bar-msg" id="barMsg">就绪</span></div>
-      <div class="bar-right" id="barRight">外网未检测 · v1.2.1</div>
+      <div class="bar-right" id="barRight">外网未检测 · v1.2.2</div>
     </footer>
   </main>
 </div>

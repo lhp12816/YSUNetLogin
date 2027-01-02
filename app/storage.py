@@ -441,7 +441,7 @@ class ConfigStore:
             if err and err != "missing" and raw is None:
                 bak, _ = self.creds._decode(self.creds.backup_path)
                 if bak is None:
-                    self.last_error = "凭据文件无法读取，已取消写入以避免清空已保存账号"
+                    self.last_error = "保存的账号密码文件无法读取，已取消保存，以免清空已有账号"
                     return False
                 creds = bak
             else:
@@ -458,7 +458,7 @@ class ConfigStore:
             else:
                 creds["reconnect_password"] = ""
             if not self.creds.save(creds):
-                self.last_error = "凭据加密写入失败"
+                self.last_error = "账号密码加密保存失败"
                 return False
         return True
 

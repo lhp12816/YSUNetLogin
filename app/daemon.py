@@ -1,4 +1,4 @@
-"""无人值守守护进程（v1.2.1）：开机自启、三态探测、物理有线优先 / SSID 无关恢复、退避重试、看门狗。
+"""无人值守守护进程（v1.2.2）：开机自启、三态探测、物理有线优先 / SSID 无关恢复、退避重试、看门狗。
 
 - SYSTEM 计划任务常驻运行，周期内探测与恢复网络（支持有线优先、任意已保存 WiFi、失败分级退避、验证码暂停）；
 - 计划任务失败自动重启 + 看门狗（心跳过期重启）；支持按掉线时间点列表前后窗口切换高频检测；
@@ -27,7 +27,7 @@ from .automation import (AUTH_BACKOFF, CAPTCHA_HOLD, CAPTCHA_PAUSE, CAPTCHA_PAUS
 
 DAEMON_TASK = "YSUNetLogin-Daemon"
 WATCHDOG_TASK = "YSUNetLogin-Watchdog"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 BACKOFF = [5, 30, 120, 600]
 NO_CRED_DELAY = 600               # 无可用凭据：10 分钟后再试，保存凭据后可手动触发
 CYCLE_BUDGET = 90
@@ -389,7 +389,7 @@ def _run_cycle(store: storage.ConfigStore, attempt: int, failed_ssids: list | No
         _append_log(kind if kind in ("error", "warning", "info", "success") else "info", msg)
 
     if online:
-        message = "三态探测通过：已认证可出网"
+        message = "网络状态正常：已连接校园网，可以正常上网"
     else:
         # 1) 无有效链路：守护模式始终尝试恢复 WiFi（物理有线优先）
         if probe_state == "no_link" or not link.get("link_ok"):
@@ -441,29 +441,29 @@ def _run_cycle(store: storage.ConfigStore, attempt: int, failed_ssids: list | No
             raw_err = str(result.get("login_error") or "")
             if "captcha" in raw_err.lower() or "验证码" in raw_err or "验证码" in login_msg:
                 captcha = True
-            # 3) 最终以三态探针裁决；门户在线但外网探针失败时不再误报在线
+            # 3) 最终以网络检测结果为准；学校显示在线但外网不通时，不误报为已恢复
             _touch_heartbeat()
             confirm = network.probe_state()
             link = confirm.get("link") or link
             if confirm.get("state") == "authenticated":
                 online = True
                 probe_state = "authenticated"
-                message = "自动登录成功，外网探测已通过" if action == "login" else "三态探测通过：已认证可出网"
+                message = "自动登录成功，外网检测已通过" if action == "login" else "网络状态正常：已连接校园网，可以正常上网"
             else:
                 online = False
                 probe_state = confirm.get("state") or "unknown"
                 portal_said_online = bool(result.get("online_after"))
                 if portal_said_online:
-                    message = f"门户显示在线但外网探针未通过（{confirm.get('detail') or probe_state}），继续恢复"
+                    message = f"学校显示已在线，但外网检测未通过（{confirm.get('detail') or probe_state}），继续尝试恢复"
                 elif action == "no_credentials":
-                    message = login_msg or "未配置可用的账号或密码，无法自动登录"
+                    message = login_msg or "没有可用的账号或密码，无法自动登录"
                 elif login_msg:
                     message = login_msg
                 else:
-                    message = probe.get("detail") or "未检测到已认证外网连接"
+                    message = probe.get("detail") or "未检测到可用的外网连接"
             probe = confirm
         elif not online and not message:
-            message = probe.get("detail") or "无可用网络链路"
+            message = probe.get("detail") or "没有可用的网络连接"
 
     failure_kind = ""
     if not online:
@@ -613,7 +613,7 @@ def run_daemon(once: bool = False, max_cycles: int | None = None, budget: float 
         return 0
     if not once and status != "ok":
         # fail-closed：无法创建单实例互斥锁时不运行，避免双实例并发登录
-        _append_log("error", "创建单实例互斥锁失败，守护进程拒绝启动")
+        _append_log("error", "后台服务启动失败：已有实例在运行")
         return 2
     store = storage.ConfigStore(sd, machine_credentials=True)
     if not (sd / "credentials.dat").exists():
@@ -624,7 +624,7 @@ def run_daemon(once: bool = False, max_cycles: int | None = None, budget: float 
             if user0 and pwd0:
                 user_cfg.update({"username": user0, "service": svc0, "save_password": True, "password": pwd0})
                 store.save(user_cfg)
-                _append_log("info", "已从用户配置同步凭据到守护服务目录")
+                _append_log("info", "已把账号密码同步到后台服务目录")
         except Exception:
             pass
     rt = {"attempt": 0, "fail_since": 0.0, "captcha_streak": 0, "failed_ssids": []} if once else _load_runtime_state(sd)
@@ -632,7 +632,7 @@ def run_daemon(once: bool = False, max_cycles: int | None = None, budget: float 
     fail_since = float(rt["fail_since"])
     captcha_streak = int(rt["captcha_streak"])
     failed_ssids: list = list(rt["failed_ssids"])
-    _append_log("info", f"守护进程启动 pid={os.getpid()} once={once} version={VERSION} attempt={attempt}")
+    _append_log("info", f"后台服务启动 pid={os.getpid()} once={once} version={VERSION} attempt={attempt}")
     cycles = 0
     try:
         while True:
@@ -701,7 +701,7 @@ def run_daemon(once: bool = False, max_cycles: int | None = None, budget: float 
                     break
                 time.sleep(1.5)
     finally:
-        _append_log("info", "守护进程退出")
+        _append_log("info", "后台服务已退出")
         if mutex:
             try:
                 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -727,7 +727,7 @@ def run_watchdog() -> int:
         age = 1e9
     if age <= HEARTBEAT_STALE + 60:
         return 0
-    _append_log("warning", f"看门狗检测到守护进程心跳过期（{int(age)}s），尝试重启")
+    _append_log("warning", f"自动检查发现后台服务超过 {int(age)} 秒没有响应，正在尝试重启")
     _run_schtasks(["/End", "/TN", DAEMON_TASK])
     if _mutex_held():
         for pid in _find_daemon_pids(include_watchdog=False):
@@ -737,7 +737,7 @@ def run_watchdog() -> int:
             time.sleep(0.3)
     ok, text = _run_schtasks(["/Run", "/TN", DAEMON_TASK])
     if not ok:
-        _append_log("error", f"看门狗重启守护失败：{text[-160:] or 'schtasks 返回错误'}")
+        _append_log("error", f"自动重启后台服务失败：{text[-160:] or '系统命令返回错误'}")
     return 0
 
 
@@ -795,7 +795,7 @@ def prepare_service_config(cfg: dict, creds: dict) -> tuple[dict, str]:
     """校验凭据并生成守护配置：必须存在可用账号密码；强制开启掉线自动恢复 WiFi。"""
     user, pwd, _svc = pick_account(cfg, creds, "monitor")
     if not user or not pwd:
-        return {}, "未保存可用的账号或密码：请先在登录中心登录并勾选「记住密码」保存成功，再安装后台守护"
+        return {}, "还没有保存可用的账号或密码：请先在登录中心登录并勾选「记住密码」保存成功，再安装后台自动重连"
     out = dict(cfg)
     out["auto_wifi"] = True
     out["daemon_enabled"] = True
@@ -826,12 +826,12 @@ $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccou
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew
 $actionD = New-ScheduledTaskAction -Execute {_ps(daemon_exe)} -Argument {_ps(daemon_args)}
 $triggerD = New-ScheduledTaskTrigger -AtStartup
-Register-ScheduledTask -TaskName {_ps(DAEMON_TASK)} -Action $actionD -Trigger $triggerD -Principal $principal -Settings $settings -Description 'YSUNetLogin 无人值守守护（开机自启、断网自愈）' -Force | Out-Null
+Register-ScheduledTask -TaskName {_ps(DAEMON_TASK)} -Action $actionD -Trigger $triggerD -Principal $principal -Settings $settings -Description 'YSUNetLogin 后台自动重连（开机自启、断网自动恢复）' -Force | Out-Null
 $actionW = New-ScheduledTaskAction -Execute {_ps(watchdog_exe)} -Argument {_ps(watchdog_args)}
 $triggerW1 = New-ScheduledTaskTrigger -Once -At ((Get-Date).AddMinutes(2)) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
 $triggerW2 = New-ScheduledTaskTrigger -AtStartup
 $triggerW2.Delay = 'PT3M'
-Register-ScheduledTask -TaskName {_ps(WATCHDOG_TASK)} -Action $actionW -Trigger @($triggerW1, $triggerW2) -Principal $principal -Settings $settings -Description 'YSUNetLogin 守护看门狗（每 5 分钟检查心跳）' -Force | Out-Null
+Register-ScheduledTask -TaskName {_ps(WATCHDOG_TASK)} -Action $actionW -Trigger @($triggerW1, $triggerW2) -Principal $principal -Settings $settings -Description 'YSUNetLogin 后台服务自动检查（每 5 分钟检查运行状态）' -Force | Out-Null
 Start-ScheduledTask -TaskName {_ps(DAEMON_TASK)}
 """
 
@@ -847,7 +847,7 @@ def _fresh_heartbeat(sd: Path, max_age: float = 15.0) -> bool:
 
 def install_service(user_sid: str = "") -> tuple[bool, str]:
     if not is_admin():
-        return False, "安装无人值守后台服务需要管理员权限（请在 UAC 弹窗中点击“是”）"
+        return False, "安装后台自动重连需要管理员权限（系统会弹出确认窗口，请点“是”）"
     sd = _sd()
     caller_sid = _clean_sid(user_sid) or _clean_sid(os.environ.get("YSUNET_USER_SID") or "")
     try:
@@ -855,7 +855,7 @@ def install_service(user_sid: str = "") -> tuple[bool, str]:
         cfg = user_store.load()
         user, pwd, svc = user_store.resolved_account(cfg, "monitor")
         if not user or not pwd:
-            return False, "未保存可用的账号或密码：请先在登录中心保存账号（或勾选「记住密码」登录一次），再安装后台守护"
+            return False, "还没有保存可用的账号或密码：请先在登录中心保存账号（或勾选「记住密码」登录一次），再安装后台自动重连"
         cfg.update({"username": user, "service": svc, "save_password": True, "password": pwd})
         prepared, err = prepare_service_config(
             cfg, {"username": user, "password": pwd,
@@ -866,7 +866,7 @@ def install_service(user_sid: str = "") -> tuple[bool, str]:
         # 关键顺序：先断开继承并收紧 ACL，再写入任何凭据文件
         acl_ok, acl_text = _set_acl(sd, caller_sid or None)
         if not acl_ok:
-            return False, "设置服务目录权限失败（需管理员）：" + (acl_text or "icacls 返回错误")
+            return False, "设置后台服务目录权限失败（需要管理员权限）：" + (acl_text or "系统命令返回错误")
         # 先结束旧守护/看门狗进程并清除旧运行状态，避免互斥体冲突与残留心跳
         for task in (WATCHDOG_TASK, DAEMON_TASK):
             _run_schtasks(["/End", "/TN", task])
@@ -878,17 +878,17 @@ def install_service(user_sid: str = "") -> tuple[bool, str]:
             except Exception:
                 pass
         if not storage.sync_service_store(prepared, user_store):
-            return False, "凭据加密写入服务目录失败"
+            return False, "账号密码加密保存到后台服务目录失败"
     except Exception as exc:
-        return False, f"准备守护配置失败：{exc}"
+        return False, f"准备后台服务配置失败：{exc}"
     exe_d, args_d = _service_command("--daemon")
     exe_w, args_w = _service_command("--watchdog")
     script = _task_script(exe_d, _action_text(args_d), exe_w, _action_text(args_w))
     ok, text = _run_powershell(script)
     if not ok:
-        return False, "注册系统计划任务失败：" + (text[-200:] or "PowerShell 返回错误")
+        return False, "登记开机自启动任务失败：" + (text[-200:] or "系统命令返回错误")
     if not (_task_exists(DAEMON_TASK) and _task_exists(WATCHDOG_TASK)):
-        return False, "计划任务注册后校验未通过：未找到 YSUNetLogin-Daemon / YSUNetLogin-Watchdog"
+        return False, "开机任务登记后检查未通过：未找到 YSUNetLogin-Daemon / YSUNetLogin-Watchdog"
     try:
         user_store.save(prepared)  # 同步 auto_wifi=True / daemon_enabled=True 到用户配置
     except Exception:
@@ -901,16 +901,16 @@ def install_service(user_sid: str = "") -> tuple[bool, str]:
             break
         time.sleep(0.6)
     if running:
-        _append_log("info", f"无人值守守护服务已安装并启动（auto_wifi=True, probe_interval={prepared.get('daemon_probe_interval')}）")
-        return True, "后台守护服务已安装并正在运行：开机自启、断网自愈与凭据同步均已生效。"
-    _append_log("warning", "无人值守守护计划任务已安装，但等待守护心跳超时")
-    return True, ("后台守护计划任务已安装，但守护进程尚未上报心跳（可能仍在启动）。"
-                  "请稍后点击「刷新状态」；若持续未运行，请查看 ProgramData\\YSUNetLogin\\logs 日志。")
+        _append_log("info", f"后台自动重连服务已安装并启动（auto_wifi=True, probe_interval={prepared.get('daemon_probe_interval')}）")
+        return True, "后台自动重连服务已安装并正在运行：开机自启、断网自动恢复和账号同步都已生效。"
+    _append_log("warning", "后台自动重连的开机任务已安装，但后台服务尚未响应")
+    return True, ("后台自动重连的开机任务已安装，但后台服务还没有响应（可能仍在启动）。"
+                  "请稍后点击「刷新状态」；如果一直未运行，请查看 ProgramData\\YSUNetLogin\\logs 日志。")
 
 
 def uninstall_service() -> tuple[bool, str]:
     if not is_admin():
-        return False, "卸载无人值守后台服务需要管理员权限（请在 UAC 弹窗中点击“是”）"
+        return False, "卸载后台自动重连需要管理员权限（系统会弹出确认窗口，请点“是”）"
     sd = _sd()
     had_tasks = _task_exists(DAEMON_TASK) or _task_exists(WATCHDOG_TASK)
     had_proc = _mutex_held()
@@ -931,7 +931,7 @@ foreach ($n in @({_ps(WATCHDOG_TASK)}, {_ps(DAEMON_TASK)})) {{
         time.sleep(0.3)
     still_tasks = [t for t in (DAEMON_TASK, WATCHDOG_TASK) if _task_exists(t)]
     if still_tasks:
-        msg = "卸载未完成：系统计划任务仍然存在（" + "、".join(still_tasks) + "），请确认管理员授权后重试"
+        msg = "卸载未完成：开机启动任务仍然存在（" + "、".join(still_tasks) + "），请确认管理员授权后重试"
         _append_log("error", msg)
         return False, msg
     if _mutex_held():
@@ -940,7 +940,7 @@ foreach ($n in @({_ps(WATCHDOG_TASK)}, {_ps(DAEMON_TASK)})) {{
             _kill_pid(pid)
         time.sleep(1.0)
     if _mutex_held():
-        msg = "卸载未完成：后台守护进程仍在运行，请稍后重试或重启电脑后再试"
+        msg = "卸载未完成：后台服务仍在运行，请稍后重试或重启电脑后再试"
         _append_log("error", msg)
         return False, msg
     failed_files: list[str] = []
@@ -963,12 +963,12 @@ foreach ($n in @({_ps(WATCHDOG_TASK)}, {_ps(DAEMON_TASK)})) {{
     except Exception:
         cfg_ok = False
     if had_tasks or had_proc:
-        msg = "后台守护已卸载：系统计划任务已移除，守护进程已停止，服务目录中的加密凭据与运行状态已清除。"
+        msg = "后台自动重连已卸载：开机启动任务已移除，后台服务已停止，服务目录中的账号密码和运行状态已清除。"
     else:
-        msg = "后台守护当前未在运行；已清理残留状态文件与守护凭据。"
+        msg = "后台自动重连当前未运行；已清理残留的状态文件和账号密码。"
     if failed_files:
         msg += "（部分文件未能清除：" + "、".join(failed_files) + "）"
     if not cfg_ok:
-        msg += "（用户配置中的守护标记未能更新，重新打开程序后会自动校正）"
-    _append_log("info", "无人值守守护服务已卸载：计划任务已移除，残留进程已停止，服务凭据已清除")
+        msg += "（用户配置中的后台标记未能更新，重新打开程序后会自动校正）"
+    _append_log("info", "后台自动重连服务已卸载：开机任务已移除，残留进程已停止，服务目录中的账号密码已清除")
     return True, msg

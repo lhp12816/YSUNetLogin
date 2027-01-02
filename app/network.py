@@ -307,11 +307,11 @@ def probe_state(timeout: float = 3.0) -> dict:
     link = link_state()
     if not link.get("link_ok"):
         if not link.get("interfaces") and not link.get("default_route"):
-            detail = "未检测到可用网络链路"
+            detail = "未检测到可用的网络连接"
         elif link.get("default_route") is None:
-            detail = "无默认网关"
+            detail = "没有找到网络出口"
         else:
-            detail = "链路未就绪或无有效 IP"
+            detail = "网络尚未就绪，或没有获取到 IP 地址"
         return {"state": "no_link", "link": link, "probes": [], "portal_url": "", "detail": detail,
                 "ts": time.time()}
     timeout = max(1.0, min(3.0, float(timeout)))
@@ -338,15 +338,15 @@ def probe_state(timeout: float = 3.0) -> dict:
     unauth = [p for p in ext_probes if p.get("state") == "unauthenticated"]
     if len(auth) >= 2:
         return {"state": "authenticated", "link": link, "probes": probes, "portal_url": "",
-                "detail": f"多数探针通过（{len(auth)}/3）", "ts": time.time()}
+                "detail": f"多数检测通过（{len(auth)}/3）：已联网", "ts": time.time()}
     if len(unauth) >= 2:
         portal_url = next((p.get("portal_url") for p in unauth if p.get("portal_url")), "")
         if not portal_url or not _host_is_portal(urlparse(portal_url).hostname):
             portal_url = portal_probe.get("portal_url") or portal_url
         return {"state": "unauthenticated", "link": link, "probes": probes, "portal_url": portal_url,
-                "detail": f"多数探针被重定向到认证门户（{len(unauth)}/3）", "ts": time.time()}
+                "detail": f"检测到需要登录校园网（{len(unauth)}/3）", "ts": time.time()}
     errs = [p.get("error") or ("HTTP %s" % p.get("status")) for p in ext_probes if p.get("error") or p.get("status")]
-    detail = f"探针未形成多数（通过 {len(auth)}/3，未认证 {len(unauth)}/3）" + (f"：{errs[0][:80]}" if errs else "")
+    detail = f"网络检测结果不一致（正常 {len(auth)}/3，需要登录 {len(unauth)}/3）" + (f"：{errs[0][:80]}" if errs else "")
     return {"state": "unknown", "link": link, "probes": probes, "portal_url": "", "detail": detail,
             "ts": time.time()}
 
